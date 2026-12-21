@@ -5,12 +5,14 @@
 //     plus a shared history of readings (last 24 hours) so every visitor sees the same graph.
 //  2. Timers: starts the GitHub "Refresh tides" and "Refresh wind" jobs on time, because GitHub's own
 //     schedule has not been starting them.
+//  3. Timers for the Shoot Weather page (geoffcowen/shoot_weather): see the Shoot Weather section below.
 //
 // Settings in Cloudflare (Worker -> Settings):
 //  - Secret APRS_KEY: the aprs.fi API key.
 //  - Secret GH_TOKEN: a fine-grained GitHub token for geoffcowen/weather only, permission Actions: read and write.
 //  - KV namespace binding DAVIS_KV: a KV store that holds the shared Davis history.
 //  - Cron Triggers: "7 3 * * *" (tides) and "20 */3 * * *" (wind).
+//  - Secret SHOOT_GH_TOKEN and Cron Trigger "0,10,25 6,7,11,12,17,18 * * *" for Shoot Weather.
 // None of the keys are in this repository or the web page. Each part simply switches off if its setting is missing.
 //
 // Kept within the aprs.fi API terms (https://aprs.fi/page/api):
@@ -71,6 +73,97 @@ async function startJob(env, file) {
   if (r.status !== 204) throw new Error(msg + ' ' + (await r.text()));
 }
 
+// ---------------------------------------------------------------------------------------------
+// Shoot Weather (geoffcowen/shoot_weather): starts its "Refresh forecast" job at 07:00, 12:00 and 18:00 UK time,
+// checks it at +10 min (retries once) and again at +25 min. Copied from shoot_weather cloudflare/shoot-weather-cron.js.
+// Needs secret SHOOT_GH_TOKEN (shoot_weather only, Actions read and write) and Cron Trigger "0,10,25 6,7,11,12,17,18 * * *".
+// Alerts: failed runs email Geoff through GitHub; an ntfy phone alert is only sent if secret SHOOT_NTFY_TOPIC is set.
+const SHOOT_WEATHER_CRON = "0,10,25 6,7,11,12,17,18 * * *";
+
+const SHOOT_REPO = "geoffcowen/shoot_weather";
+const SHOOT_WORKFLOW = "forecast.yml";
+const SHOOT_UK_HOURS = [7, 12, 18];
+const SHOOT_PAGE = "https://geoffcowen.github.io/shoot_weather/";
+
+async function shootWeatherScheduled(controller, env) {
+  const now = new Date(controller.scheduledTime);
+  const { hour, minute } = shootUkTime(now);
+  if (!SHOOT_UK_HOURS.includes(hour)) return; // the other UTC hour of each pair, for when the clocks change
+  const slotStart = new Date(now.getTime() - minute * 60000);
+  slotStart.setUTCSeconds(0, 0);
+  const label = String(hour).padStart(2, "0") + ":00";
+
+  if (minute < 5) {
+    await shootDispatch(env);
+    console.log(`Shoot Weather ${label}: started forecast refresh`);
+    return;
+  }
+
+  const state = await shootCheckSlot(env, slotStart);
+  console.log(`Shoot Weather ${label} check at +${minute} min: ${state}`);
+  if (state === "ok") return;
+
+  if (minute < 20) {
+    if (state !== "running") await shootDispatch(env); // retry once
+    return;
+  }
+  await shootAlert(env, `Shoot Weather ${label} update failed`,
+    `The forecast refresh did not succeed (${state}), even after a retry. ` +
+    `The page still shows the previous forecast. Check the Actions tab: https://github.com/${SHOOT_REPO}/actions`);
+}
+
+// "ok" | "running" | "failed" | "not started" | "no new forecast"
+async function shootCheckSlot(env, slotStart) {
+  const since = new Date(slotStart.getTime() - 60000).toISOString().replace(/\.\d+Z$/, "Z");
+  const runs = (await shootGh(env, `/repos/${SHOOT_REPO}/actions/workflows/${SHOOT_WORKFLOW}/runs?per_page=20&created=${encodeURIComponent(">=" + since)}`)).workflow_runs || [];
+  if (!runs.length) return "not started";
+  if (runs.some(r => r.status === "completed" && r.conclusion === "success")) {
+    const commits = await shootGh(env, `/repos/${SHOOT_REPO}/commits?path=forecast.json&per_page=1`);
+    const last = commits[0] && new Date(commits[0].commit.committer.date);
+    return last && last >= slotStart ? "ok" : "no new forecast";
+  }
+  if (runs.some(r => r.status !== "completed")) return "running";
+  return "failed";
+}
+
+async function shootDispatch(env) {
+  const res = await fetch(`https://api.github.com/repos/${SHOOT_REPO}/actions/workflows/${SHOOT_WORKFLOW}/dispatches`, {
+    method: "POST", headers: shootGhHeaders(env), body: JSON.stringify({ ref: "main" }),
+  });
+  if (res.status !== 204) console.log(`Shoot Weather: dispatch refused, HTTP ${res.status}: ${await res.text()}`);
+}
+
+async function shootGh(env, path) {
+  const res = await fetch("https://api.github.com" + path, { headers: shootGhHeaders(env) });
+  if (!res.ok) throw new Error(`GitHub ${path}: HTTP ${res.status}`);
+  return res.json();
+}
+
+function shootGhHeaders(env) {
+  return {
+    Authorization: `Bearer ${env.SHOOT_GH_TOKEN}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "shoot-weather-cron",
+    "Content-Type": "application/json",
+  };
+}
+
+async function shootAlert(env, title, message) {
+  if (!env.SHOOT_NTFY_TOPIC) { console.log("Shoot Weather: no SHOOT_NTFY_TOPIC set; alert not sent: " + message); return; }
+  await fetch(`https://ntfy.sh/${env.SHOOT_NTFY_TOPIC}`, {
+    method: "POST", body: message,
+    headers: { Title: title, Priority: "high", Tags: "warning", Click: SHOOT_PAGE },
+  });
+}
+
+function shootUkTime(d) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(d).map(p => [p.type, p.value]));
+  return { hour: +parts.hour, minute: +parts.minute };
+}
+
 export default {
   async fetch(req, env, ctx) {
     const cors = { 'Access-Control-Allow-Origin': ALLOW, 'Vary': 'Origin' };
@@ -89,6 +182,11 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    if (event.cron === SHOOT_WEATHER_CRON) {
+      if (!env.SHOOT_GH_TOKEN) return console.log('SHOOT_GH_TOKEN secret missing; Shoot Weather not started');
+      ctx.waitUntil(shootWeatherScheduled(event, env).catch(e => console.log('Shoot Weather error: ' + e)));
+      return;
+    }
     const file = JOBS[event.cron];
     if (!file) return console.log('No job for timer ' + event.cron);
     if (!env.GH_TOKEN) return console.log('GH_TOKEN secret missing; ' + file + ' not started');
