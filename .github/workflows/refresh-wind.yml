@@ -1,4 +1,5 @@
 name: Refresh wind
+# Timer re-registered 21 Dec 2026.
 # MET Norway wind/temperature forecast into data/wind.json every 3 hours.
 on:
   schedule:
