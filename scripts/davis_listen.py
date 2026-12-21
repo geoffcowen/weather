@@ -19,7 +19,8 @@ KEEP = timedelta(hours=2)
 OUT = Path(__file__).resolve().parent.parent / "data" / "davis.json"
 # aprsc refuses N0CALL; any made-up name with passcode -1 is a read-only login.
 LOGIN = f"user LLDTIDE pass -1 vers llandudno-tide-page 1.0 filter b/{CALL}\r\n"
-SERVERS = [("rotate.aprs2.net", 14580), ("euro.aprs2.net", 14580)]
+# Only the CWOP servers reliably carry FW4340 (tested 21 Dec 2026: core APRS-IS servers heard nothing in 40 min).
+SERVERS = [("cwop.aprs.net", 14580), ("rotate.aprs2.net", 14580)]
 WX = re.compile(r"(?:_(\d{3}|\.{3}| {3})/(\d{3}|\.{3}| {3})|c(\d{3}|\.{3}| {3})s(\d{3}|\.{3}| {3}))g(\d{3}|\.{3}| {3})")
 
 
