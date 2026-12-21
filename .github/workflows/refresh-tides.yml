@@ -1,5 +1,5 @@
 name: Refresh tides
-# Timer re-registered 21 Dec 2026.
+# Timer re-registered by owner.
 # Daily download of Admiralty EasyTide predictions (Llandudno, Liverpool, Conwy) into data/tides.json.
 on:
   schedule:
