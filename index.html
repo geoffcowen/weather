@@ -266,7 +266,7 @@ let DAVIS=((typeof DAVISDATA!=='undefined'&&DAVISDATA&&DAVISDATA.readings)||[]).
 const DAVIS_STALE_MIN=30;
 // Latest reading via a small Cloudflare Worker that asks aprs.fi (only when this page is open; cached 5 min there).
 // Empty = not set up yet. Readings seen by this browser are kept for 2 hours so the graph builds up while you use the page.
-const DAVIS_URL='';
+const DAVIS_URL='https://fancy-breeze-723f.geoff-cowen.workers.dev/';
 let DAVIS_LOADED=typeof DAVISDATA!=='undefined'&&!!DAVISDATA,DAVIS_RELAY=null;
 function davisMerge(list){const m=new Map(DAVIS.map(q=>[q.t,q]));list.forEach(q=>{if(q&&q.t&&q.s!=null)m.set(q.t,q)});DAVIS=[...m.values()].sort((a,b)=>a.t-b.t);const L=DAVIS.length?DAVIS[DAVIS.length-1].t:0;DAVIS=DAVIS.filter(q=>q.t>=L-2*H1);try{localStorage.setItem('davisSeen',JSON.stringify(DAVIS))}catch(e){}}
 try{davisMerge(JSON.parse(localStorage.getItem('davisSeen')||'[]'))}catch(e){}
