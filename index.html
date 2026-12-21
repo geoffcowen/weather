@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Llandudno Tide Times</title>
+<meta name="description" content="A dashboard for today at Llandudno with tide times and heights in metres, wind speed, gusts and direction, and moon phase with spring and neap tides. Has an at-a-glance view with hourly tide heights up to the next high or low water and a 12-hour tide graph, plus next 12 hours and full day views for each. Heights between high and low use the rule of twelfths. Also known as a tide and weather dashboard.">
+<style>
+:root{--bg:#0b2233;--card:#12344c;--ink:#eaf4fa;--mut:#9bb9cb;--acc:#4cc3e8;--hw:#ffd166;--lw:#7fd6a8;--line:#24506d}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);padding:16px;max-width:900px;margin:auto}
+h1{margin:0;font-size:1.6rem}.sub{color:var(--mut);margin:2px 0 14px}
+.card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:14px}
+.ev{display:flex;flex-wrap:wrap;gap:10px}
+.ev div{flex:1 1 130px;background:#0d2a3f;border-radius:10px;padding:10px;text-align:center;border-top:3px solid var(--hw)}
+.ev .lw{border-color:var(--lw)}
+.ev b{display:block;font-size:1.5rem}.ev span{color:var(--mut);font-size:.85rem}
+svg{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600;font-size:.85rem}
+h2{font-size:1.05rem;margin:0 0 8px}.up{color:var(--hw)}.dn{color:var(--lw)}
+.note{color:var(--mut);font-size:.8rem}
+input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit;width:110px}.tabs{display:flex;gap:8px;margin-bottom:10px}.tabs button{flex:1;background:#24506d;color:var(--ink);padding:10px;margin:0}.tabs button.on{background:var(--acc);color:#04202e}button{background:var(--acc);color:#04202e;border:0;border-radius:6px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer;margin:4px 4px 0 0}.row{margin:4px 0}.tblwrap{overflow-x:auto}
+
+.mtabs{display:flex;gap:6px;margin:0 -16px 10px;padding:6px 16px;position:sticky;top:0;z-index:20;background:var(--bg);box-shadow:0 2px 6px rgba(0,0,0,.4)}.mtabs button{flex:1;min-width:0;white-space:nowrap;font-size:.85rem;background:#0d2a3f;color:var(--mut);margin:0;padding:9px 2px}.mtabs button.on{background:#eaf4fa;color:#04202e}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tile{background:#0d2a3f;border-radius:10px;padding:10px}.tile span{color:var(--mut);font-size:.8rem;display:block}.tile b{font-size:1.4rem;display:block}.tile small{color:var(--mut)}
+.disc{text-align:center;margin-bottom:12px}.disc button{background:#2b1117;color:#ff6b6b;border:2px solid #ff6b6b;margin:0;padding:10px 14px;font-weight:700}.disc button:hover{background:#3a141c}.discbox{display:none;background:#2b1117;border:2px solid #ff6b6b;border-radius:10px;padding:14px;margin:10px auto 0;text-align:left;color:#ffd6d6}.discbox.open{display:block}.discbox h2{color:#ff6b6b;margin:0 0 8px}.discbox p{margin:0 0 8px}.discbox button{background:#ff6b6b;color:#2b1117;margin:4px 0 0}
+.gc{display:none}.hc{background:#0d2a3f;border-radius:10px;padding:10px;margin-bottom:8px}.hc.cur{background:#1d4a68;outline:2px solid var(--acc)}.hct{font-weight:700;margin-bottom:6px}.hcg{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px}.hcg span{color:var(--mut);font-size:.75rem;display:block}.hcg b{font-size:1rem;display:block}.hcg small{color:var(--mut);display:block}.hcg small.up{color:var(--hw)}.hcg small.dn{color:var(--lw)}@media(max-width:560px){.gc{display:block}.gt{display:none}}
+.drow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin:2px 0 14px}.drow .sub{margin:0}.dshort{display:none}@media(max-width:480px){.dlong{display:none}.dshort{display:inline}.drow .sub{font-size:.9rem}.temp small{font-size:.65rem}}.drow .temp{text-align:center}.temp{font-weight:700;font-size:1.5rem;text-align:right;line-height:1.1}.temp small{display:block;color:var(--mut);font-size:.7rem;font-weight:400}
+.arrow{display:inline-block;font-size:1.1em;line-height:1}tr.nowrow td{background:#1d4a68;font-weight:600}.big{font-size:1.8rem}
+.gh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px}.gh h2{margin:0}.cw{font-size:.9rem;line-height:1.3}
+.lesbtn{background:#ffa94d;color:#04202e;margin:0;padding:6px 12px}.lrow span{color:var(--mut);font-size:.8rem;display:block}.lrow b{font-size:1.3rem;display:block}.lrow small{color:var(--mut)}.hc.lwarn{outline:2px solid #f0a020}.hc.lwarn .lrow b{color:#ffd27a}.lhead{margin-bottom:6px}.lmsg{color:#ffd27a;border:2px solid #f0a020;border-radius:8px;padding:6px 10px;margin:6px 0}tr.lnear td{background:rgba(240,160,32,.25);font-weight:600}button:disabled{opacity:.4;cursor:default}tr.lest td{background:rgba(180,120,255,.35);font-weight:700;color:#fff}tr.lest small{color:#e3cfff;font-weight:600}.lmsg.lestm{border-color:#b478ff;color:#e3cfff}.lst{padding:8px 10px;border-radius:8px;margin:6px 0;font-size:1.1rem}.lst.ok{background:rgba(127,214,168,.2);color:#7fd6a8}.lst.wait{background:rgba(255,209,102,.18);color:#ffd166}.lst.bad{background:rgba(255,82,82,.2);color:#ff8a8a}.lst.warn{background:rgba(240,160,32,.2);color:#ffd27a}tr.lcur td{border-top:3px solid var(--acc);border-bottom:3px solid var(--acc)}tr.lcur:not(.lest):not(.lnear) td{background:#1d4a68}details.card summary{cursor:pointer}tr.lsheet td{color:var(--mut);font-size:.85rem}.lwarnbox{margin-top:10px;padding:10px;border:2px solid #ff6b6b;border-radius:8px;background:#2b1117;color:#ffd6d6}
+</style>
+</head>
+<body>
+<div class="disc"><button id="discBtn" aria-expanded="false" aria-controls="discBox">⚠ WARNING: CLICK HERE</button>
+<div class="discbox" id="discBox" role="region" aria-label="Disclaimer"><h2>Important: please read</h2>
+<p><b>This page is not intended for navigation or for any sea-going decision, and must not be used as the basis for one.</b> Only RNLI-approved tools should be used for those purposes.</p>
+<p>It is a snapshot that gives relevant personnel a quick situation report (sitrep) of tide, wind and moon conditions while they consider whether to move towards a launch phase in response to a service request.</p>
+<p>Any final decision to launch must be made using RNLI-approved methods and procedures. Do not rely on the information on this page for that decision.</p>
+<p>Predictions and forecasts may differ from actual conditions, and the data shown may not be the latest.</p>
+<button id="discClose">Close</button></div></div>
+<h1>🌊 Llandudno</h1>
+<div class="drow"><div class="sub" id="date"></div><div class="temp" id="temp"></div><div></div></div>
+<div class="note" id="upd" style="margin:-8px 0 10px"></div>
+<div class="mtabs" id="mtabs"><button data-tab="glance">At a glance</button><button data-tab="tides">Tides</button><button data-tab="wind">Wind</button><button data-tab="moon">Moon</button></div>
+<div class="tabs" id="vtabs"><button id="b12">Next 12 hours</button><button id="bday">Full day</button></div>
+<div id="glance" class="sec"><div class="card"><span class="note">Loading tide and wind data…</span></div></div>
+<div id="tides" class="sec"><div class="card"><div class="ev" id="ev"></div></div><div class="card"><svg id="chart-t"></svg></div><div id="legs"></div></div>
+<div id="wind" class="sec"></div>
+<div id="moon" class="sec"></div>
+<div id="les" class="sec"></div>
+<div class="note" id="srcnote" style="margin:6px 0 16px"></div>
+<p class="note">Heights in metres, wind in knots and mph, times UK local. For information only: not for navigation or safety.</p>
+<script>
+// GitHub version (21 Dec 2026): the tide and wind data live in data/tides.json and data/wind.json,
+// refreshed by GitHub Actions (.github/workflows). Load them, then run the page script below.
+(function(){
+  const get=f=>fetch('data/'+f+'?v='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).catch(()=>null);
+  Promise.all([get('tides.json'),get('wind.json')]).then(([t,w])=>{
+    window.TIDES=t||{};window.WINDDATA=w||{};
+    const s=document.createElement('script');s.textContent=document.getElementById('app').textContent;document.body.appendChild(s)});
+})();
+</script>
+<script type="text/x-app" id="app">
+const tz='Europe/London';
+let now=Date.now();
+let p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
+let start=now-((+p.hour*60+ +p.minute)*60+ +p.second)*1000, end=start+864e5;const H1=36e5;
+const fmt0=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit'}).format(ms);
+const fmtT=ms=>fmt0(ms)+(ms>=end?' (+1d)':ms<start?' (−1d)':'');
+const ukDay=ms=>{const q=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'short',day:'numeric',month:'short'}).formatToParts(ms).map(x=>[x.type,x.value]));return `${q.weekday} ${q.day} ${q.month}`};
+const dp=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'long',day:'numeric',month:'long',year:'numeric'}).formatToParts(now).map(x=>[x.type,x.value]));
+document.getElementById('date').innerHTML=`<span class="dlong">${dp.weekday} ${dp.day} ${dp.month} ${dp.year}</span><span class="dshort">${dp.weekday.slice(0,3)} ${dp.day} ${dp.month.slice(0,3)} ${dp.year}</span>`;
+// Admiralty EasyTide predictions for Llandudno (station 0471), from data/tides.json (refreshed daily by GitHub Actions)
+const DATA=TIDES.llandudno||{};
+const DATA_UPDATED=TIDES.updated||null; // when the tide data above was last downloaded (UTC ISO time); set by the daily refresh
+// Admiralty EasyTide predictions for Liverpool (Gladstone Dock, station 0451), same format as DATA; used by Les' Conwy tides
+const DATA_LIV=TIDES.liverpool;
+// Admiralty EasyTide predictions for Conwy (station 0471A), same format as DATA; used only by Les' Conwy tides (heights)
+const DATA_CONWY=TIDES.conwy;
+// MET Norway Locationforecast wind (knots, 10 m) for Llandudno, plus up to 24 past hours kept from earlier downloads: t = UK local hour, s = speed, g = gust (estimated as 1.6 x speed where MET Norway gives none), d = direction from (degrees), c = air temperature (C); from data/wind.json
+const WIND=WINDDATA.wind||{t:[],s:[],g:[],d:[],c:[]};
+const WIND_UPDATED=WINDDATA.updated||null; // when the wind data above was last downloaded (UTC ISO time); set by the 3-hourly refresh
+const isoOf=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:tz}).format(ms);
+let todayIso=isoOf(now);
+const dayIdx=iso=>Math.round((Date.UTC(...iso.split('-').map((x,i)=>i==1?x-1:+x))-Date.UTC(...todayIso.split('-').map((x,i)=>i==1?x-1:+x)))/864e5);
+// ---- tides
+let ex=[];
+for(let k=-1;k<=2;k++){(DATA[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);ex.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
+ex.sort((a,b)=>a.t-b.t);
+ex.forEach((e,i)=>{const n=ex[i+1]||ex[i-1];e.hw=n?e.y>n.y:true});
+const hAt=t=>{for(let i=0;i<ex.length-1;i++){const a=ex[i],b=ex[i+1];if(t>=a.t&&t<=b.t){const f=(t-a.t)/(b.t-a.t);return a.y+(b.y-a.y)*(1-Math.cos(Math.PI*f))/2}}return null};
+const CUM=[0,1,3,6,9,11,12];
+function ruleAt(t,E=ex){for(let i=0;i<E.length-1;i++){const a=E[i],b=E[i+1];if(t>=a.t&&t<=b.t){const dur=b.t-a.t,range=b.y-a.y,u=(t-a.t)/dur*6,j=Math.min(5,Math.floor(u)),fr=u-j,f=(CUM[j]+(CUM[j+1]-CUM[j])*fr)/12;return{y:a.y+range*f,rate:range*((CUM[j+1]-CUM[j])/12)/(dur/6/H1)}}}return null}
+// ---- wind
+let wt=WIND.t.map(s=>{const [d,h]=s.split('T');return start+dayIdx(d)*864e5+(+h.slice(0,2))*H1});
+function windAt(t){const n=wt.length;if(!n||t<wt[0]||t>wt[n-1])return null;let i=0;while(i<n-2&&wt[i+1]<=t)i++;const f=(t-wt[i])/(wt[i+1]-wt[i]||1),L=a=>a[i]+(a[i+1]-a[i])*f;let d0=WIND.d[i],d1=WIND.d[i+1],dd=((d1-d0+540)%360)-180;return{s:L(WIND.s),g:L(WIND.g),d:(d0+dd*f+360)%360,c:WIND.c&&WIND.c.length?L(WIND.c):null}}
+const mph=k=>Math.round(k*1.15078),both=k=>Math.round(k)+' / '+mph(k);
+const compass=d=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
+const arrow=d=>`<svg class="arrow" width="16" height="16" viewBox="-8 -8 16 16" style="width:16px;height:16px;display:inline-block;vertical-align:-2px;transform:rotate(${Math.round(d+180)}deg)" aria-hidden="true"><path d="M0-7L5 2H1.5V7H-1.5V2H-5Z" fill="currentColor"/></svg>`;
+// Estimated wind-sea (not swell): fetch-limited wave formula (SMB / Coastal Engineering Manual).
+// Open-water fetch in km for Llandudno bay, for wind FROM N, NNE, NE, ENE, E, ESE, SE, SSE, S, SSW, SW, WSW, W, WNW, NW, NNW, interpolated between points.
+// Sheltered by land from ESE round to W (Little Orme, mainland, Great Orme); open from about WNW through N to ENE across the Irish Sea and Liverpool Bay.
+const SEAF=[130,100,75,50,15,3,2,2,2,2,3,3,3,30,200,100];
+const fetchKm=d=>{const x=(((d%360)+360)%360)/22.5,i=Math.floor(x)%16,f=x-Math.floor(x);return SEAF[i]+(SEAF[(i+1)%16]-SEAF[i])*f};
+function waveH(s,d){const u=s*0.514444,ua=0.71*Math.pow(Math.max(u,0.1),1.23),F=fetchKm(d)*1000,g=9.81;return Math.min(0.0016*ua*Math.sqrt(F/g),0.2433*ua*ua/g)}
+// Waves raised by earlier onshore wind do not vanish when the wind drops or backs offshore: carry over the past 12 hours' sea, fading by about two thirds every 6 hours.
+function seaAt(w,tt){if(!w)return null;const h0=waveH(w.s,w.d);let hr=0;if(tt!=null)for(let k=1;k<=12;k++){const wp=windAt(tt-k*H1);if(wp)hr=Math.max(hr,waveH(wp.s,wp.d)*Math.exp(-k/6))}
+ const h=Math.max(h0,hr),t=h<0.1?'Calm':h<0.5?'Smooth':h<1.25?'Slight':h<2.5?'Moderate':h<4?'Rough':h<6?'Very rough':'High',bf=[1,4,7,11,17,22,28,34,41,48,56,64].filter(x=>w.s>=x).length;return{h,t,bf,hs:h<0.1?'<0.1':h.toFixed(1),left:hr>h0+0.05}}
+const noWind='<div class="card"><span class="note">Wind data has not loaded yet. It refreshes automatically.</span></div>';
+// ---- moon
+const SYN=29.530588853;
+const ageAt=ms=>(((ms/864e5+2440587.5)-2451550.1)%SYN+SYN)%SYN;
+const illum=a=>(1-Math.cos(2*Math.PI*a/SYN))/2;
+const phaseName=a=>a<1.85?['🌑','New Moon']:a<5.54?['🌒','Waxing crescent']:a<9.23?['🌓','First quarter']:a<12.92?['🌔','Waxing gibbous']:a<16.61?['🌕','Full Moon']:a<20.3?['🌖','Waning gibbous']:a<23.99?['🌗','Last quarter']:a<27.68?['🌘','Waning crescent']:['🌑','New Moon'];
+const LAG=1.5; // springs/neaps lag the moon by about 1.5 days
+const springV=ms=>Math.cos(4*Math.PI*(ageAt(ms)/SYN-LAG/SYN));
+function springState(ms){const v=springV(ms),up=springV(ms+H1)>v;return v>0.8?'Spring tides':v<-0.8?'Neap tides':up?'Building towards springs':'Easing towards neaps'}
+function nextEvents(){const out=[];let pa=ageAt(now),pv=springV(now),pv2=springV(now-H1);
+ for(let t=now+H1;t<now+20*864e5;t+=H1){const a=ageAt(t),v=springV(t);
+  if(a<pa&&pa>25)out.push([t,'🌑 New Moon']);else if(pa<SYN/2&&a>=SYN/2)out.push([t,'🌕 Full Moon']);
+  if(pv>pv2&&pv>=v)out.push([t-H1,'Peak springs']);else if(pv<pv2&&pv<=v)out.push([t-H1,'Deepest neaps']);
+  pa=a;pv2=pv;pv=v}
+ return out.sort((a,b)=>a[0]-b[0]).slice(0,5)}
+const dayRange=k=>{const d=DATA[isoOf(now+k*864e5)];if(!d)return null;const ys=d.map(r=>r[1]);return Math.max(...ys)-Math.min(...ys)};
+// ---- charts
+function frame(id,from,to,ymax,ystep,tick){
+  const el=document.getElementById(id),cw=el.parentElement.clientWidth-28,W=Math.max(300,cw||800),H=270,m={l:34,r:12,t:38,b:28};
+  const xs=t=>m.l+(t-from)/(to-from)*(W-m.l-m.r),ys=y=>H-m.b-y/ymax*(H-m.t-m.b);let g='';
+  for(let y=0;y<=ymax+1e-9;y+=ystep)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(y)}" y2="${ys(y)}" stroke="#24506d"/><text x="${m.l-6}" y="${ys(y)+4}" fill="#cfe3ee" font-size="12" font-weight="600" text-anchor="end">${y}</text>`;
+  const T=tick*H1*(W<420&&tick>=2&&tick<4?2:1);
+  for(let t=Math.ceil((from-start)/H1-1e-9)*H1+start;t<=to+1;t+=T)if(xs(t)<=W-m.r-16)g+=`<text x="${xs(t)}" y="${H-8}" fill="#cfe3ee" font-size="12" font-weight="600" text-anchor="middle">${fmt0(t)}</text>`;
+  return{el,W,H,m,xs,ys,g}}
+function nowMark(c,from,to,val){if(now<from||now>to)return'';const x=c.xs(now),lab='now'+(val!==null&&val!==undefined?' '+val:''),lw=lab.length*9+18,lx=Math.max(c.m.l,Math.min(x-lw/2,c.W-c.m.r-lw));
+  return `<line x1="${x}" x2="${x}" y1="${c.m.t-8}" y2="${c.H-c.m.b}" stroke="#ff5252" stroke-width="3.5"/><rect x="${lx}" y="2" width="${lw}" height="26" rx="6" fill="#ff5252"/><text x="${lx+lw/2}" y="21" fill="#fff" font-size="16" font-weight="700" text-anchor="middle">${lab}</text>`}
+// Conwy tide graph removed 14 Dec 2026; code and restore steps are in the project folder, conwy/conwy-restore.md
+// ---- Les' Conwy tides: Les' laminated sheet for Llandudno marina to Conwy, keyed by LIVERPOOL low/high water height (m) and minutes after that LW/HW.
+// Written rows only: blank rows on the sheet are not filled or interpolated (Les' group measured at these heights). 'any' = any time, '?' = shown as ? on the sheet.
+const LES={lw:[[0.9,135],[1.3,120],[1.4,120],[1.7,80],[1.9,80],[2.3,70],[2.7,45],[2.9,30],[3.1,'any'],[3.2,'any'],[3.3,'any'],[3.4,'any'],[3.5,'any'],[3.6,'any'],[3.7,'any'],[3.8,'any'],[3.9,'any'],[4.0,'any']],
+ hw:[[7.0,'any'],[7.2,'any'],[7.3,'any'],[7.4,'any'],[7.5,'any'],[7.6,'any'],[7.7,'any'],[7.8,'any'],[7.9,'any'],[8.0,'?'],[8.1,'?'],[8.2,350],[8.5,345],[8.7,300],[9.0,300],[9.3,300],[9.9,300]]};
+// Per-tide boxes (each coming Liverpool LW/HW with leave/arrive time) hidden 14 Dec 2026 at Geoff's request; set to true to show them again
+const LES_BOXES=false;
+// Which LW/HW height picks the sheet row: 'conwy' (Geoff, 14 Dec 2026: sheet heights are Conwy heights; Liverpool LW/HW gives only the reference time) or 'liverpool'
+const LES_HEIGHT='conwy';
+const hmin=m=>m>=60?Math.floor(m/60)+'h'+(m%60?' '+(m%60)+'m':''):m+'m';
+const lesVal=v=>v==='any'?'any time':v==='?'?'?':hmin(v);
+function lesLook(rows,h){const r=Math.round(h*10)/10,row=rows.find(x=>Math.abs(x[0]-r)<1e-6);if(row)return{r,row};return{r,lo:[...rows].reverse().find(x=>x[0]<r),hi:rows.find(x=>x[0]>r)}}
+function lesCard(e){const k=e.hw?'hw':'lw',L=lesLook(LES[k],e.y),base=e.hw?'HW':'LW';let main,sub='',warn=false;
+ if(L.row){const v=L.row[1];if(v==='any'){main='Any time';sub='Sheet row '+L.r.toFixed(1)+' m'}else if(v==='?'){main='? on sheet';sub='The sheet shows "?" at '+L.r.toFixed(1)+' m. Check with Les.';warn=true}else{const t=e.t+v*6e4;main=(e.hw?'By ':'From ')+fmt0(t)+(isoOf(t)!==isoOf(e.t)?' ('+ukDay(t)+')':'');sub=base+' + '+hmin(v)+' · sheet row '+L.r.toFixed(1)+' m'}}
+ else{warn=true;main='Not on sheet';sub=(L.lo&&L.hi?'Between '+L.lo[0].toFixed(1)+' m ('+lesVal(L.lo[1])+') and '+L.hi[0].toFixed(1)+' m ('+lesVal(L.hi[1])+')':L.hi?'Below the lowest row, '+L.hi[0].toFixed(1)+' m ('+lesVal(L.hi[1])+')':'Above the highest row, '+L.lo[0].toFixed(1)+' m ('+lesVal(L.lo[1])+')')+'. Check with Les.'}
+ return `<div class="hc${warn?' lwarn':''}"><div class="hct"><span class="${e.hw?'up':'dn'}">Liverpool ${e.hw?'high':'low'} water</span> · ${ukDay(e.t)} ${fmt0(e.t)} · ${e.y.toFixed(2)} m</div><div class="lrow"><span>${e.hw?'Latest time to arrive at Conwy':'Earliest time to leave the marina'}</span><b>${main}</b><small>${sub}</small></div></div>`}
+function renderLesOld(){
+ const el=document.getElementById('les');if(typeof DATA_LIV==='undefined'){el.innerHTML='<div class="card"><span class="note">Liverpool tide data has not loaded yet.</span></div>';return}
+ const E=[];for(let k=-1;k<=6;k++){(DATA_LIV[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);E.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
+ E.sort((a,b)=>a.t-b.t);E.forEach((e,i)=>{const n=E[i+1]||E[i-1];e.hw=n?e.y>n.y:true});
+ const show=E.filter(e=>e.t>now-6*H1).slice(0,12),tb=(rows,hd)=>`<table><tr><th>${hd}</th><th>Time after</th></tr>${rows.map(r=>`<tr><td>${r[0].toFixed(1)} m</td><td>${lesVal(r[1])==='?'?'? (on sheet)':lesVal(r[1])}</td></tr>`).join('')}</table>`;
+ el.innerHTML=`<div class="row" style="margin-bottom:10px"><button onclick="tab='glance';render();scrollTo(0,0)">‹ Back</button></div>
+ <div class="card"><h2>Les' Conwy tides</h2><div class="note" style="color:var(--ink)">From Les' sheet for sailing between Llandudno marina and Conwy. Heights are <b>Liverpool</b> low and high water heights, not Llandudno or Conwy. Times are counted from the Liverpool low or high water.</div>
+ <div class="lwarnbox"><b>This is a rough guide for vessels drawing up to 1 metre. If in doubt no access later than four hours ebb on Scabs on spring tides.</b><br>Not for navigation: use approved RNLI tools.</div></div>
+ ${LES_BOXES?`<div class="card">${show.length?show.map(lesCard).join(''):'<span class="note">No Liverpool tide data for the coming days.</span>'}
+ <div class="note">Liverpool heights are rounded to the nearest 0.1 m to find the sheet row. Only rows written on the sheet are used: a height on a blank row shows the written rows either side and "check with Les", never a made-up time. The sheet has no 7.1 m row.</div></div>`:''}
+ <div class="card"><h2>The sheet</h2><div class="grid"><div><div class="note" style="margin-bottom:4px">Earliest time to leave marina after Liverpool LW</div>${tb(LES.lw,'LW height')}</div><div><div class="note" style="margin-bottom:4px">Latest time to arrive at Conwy after Liverpool HW</div>${tb(LES.hw,'HW height')}</div></div><div class="note">Written rows only. Blank rows on the sheet are left out.</div></div>`}
+// Les' Conwy tides tab (14 Dec 2026): sheet tables with the actual clock times for one chosen Liverpool LW and the HW after it
+let lesI=null,lesUser=false,lesOpen=false;
+// time after LW/HW (minutes, 'any', '?' or null) for a Conwy height: written row, or straight-line estimate between two written rows
+function lesOff(rows,hy){const L=lesLook(rows,hy);if(L.row)return{v:L.row[1],est:false};if(L.lo&&L.hi){if(typeof L.lo[1]==='number'&&typeof L.hi[1]==='number')return{v:Math.round(L.lo[1]+(L.hi[1]-L.lo[1])*(hy-L.lo[0])/(L.hi[0]-L.lo[0])),est:true};if(L.lo[1]==='any'&&L.hi[1]==='any')return{v:'any',est:true}}return{v:null,est:false}}
+function renderLes(){
+ const el=document.getElementById('les');if(typeof DATA_LIV==='undefined'){renderLesOld();return}
+ const E=[];for(let k=-1;k<=6;k++){(DATA_LIV[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);E.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
+ E.sort((a,b)=>a.t-b.t);E.forEach((e,i)=>{const n=E[i+1]||E[i-1];e.hw=n?e.y>n.y:true});
+ const lws=E.filter(e=>!e.hw);
+ // open on the current tide cycle: the Liverpool LW or HW nearest to now (for a HW, the LW before it)
+ if(!lesUser||lesI===null||lesI>=lws.length){let n=null;E.forEach(x=>{if(!n||Math.abs(x.t-now)<Math.abs(n.t-now))n=x});let i=n?lws.findIndex(l=>l.t===n.t):-1;if(n&&n.hw){i=-1;lws.forEach((l,j)=>{if(l.t<n.t)i=j});if(i<0)i=0}lesI=i<0?0:i}
+ const lw=lws[lesI],hw=lw?E.find(e=>e.hw&&e.t>lw.t):null;
+ const wh=(t,b)=>fmt0(t)+(isoOf(t)!==isoOf(b)?' ('+ukDay(t)+')':'');
+ const C=[];if(typeof DATA_CONWY!=='undefined'){for(let k=-1;k<=6;k++){(DATA_CONWY[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);C.push({t:start+k*864e5+(h*60+m)*6e4,y})})}C.sort((a,b)=>a.t-b.t);C.forEach((e,i)=>{const n=C[i+1]||C[i-1];e.hw=n?e.y>n.y:true})}
+ const pair=ev=>{let b=null;C.forEach(c=>{if(c.hw===ev.hw&&Math.abs(c.t-ev.t)<=3*H1&&(!b||Math.abs(c.t-ev.t)<Math.abs(b.t-ev.t)))b=c});return b};
+ const dayW=t=>isoOf(t)===isoOf(now)?'Today':isoOf(t)===isoOf(now+864e5)?'Tomorrow':isoOf(t)===isoOf(now-864e5)?'Yesterday':ukDay(t);
+ const cInfo=(ev,k)=>{if(!ev)return '';const c=pair(ev),H=k==='hw'?'HW':'LW',x=LES_HEIGHT==='conwy'?c:ev;return x?`<div class="note" style="margin-top:8px">${LES_HEIGHT==='conwy'?'Conwy':'Liverpool'} ${H} <b>${x.y.toFixed(2)} m</b> · approx ${fmt0(x.t)} · ${dayW(x.t)}</div>`:''};
+ const dur=ms=>{const m=Math.round(ms/6e4),h=Math.floor(m/60);return (h?h+'h ':'')+(m%60)+'m'};
+ const stLine=(ev,k)=>{if(!ev)return '';const c=pair(ev),hy=LES_HEIGHT==='conwy'?(c?c.y:null):ev.y,H=k==='hw'?'HW':'LW';if(hy==null)return `<div class="lst warn">No Conwy ${H} found. Check with Les.</div>`;
+  const o=lesOff(k==='hw'?LES.hw:LES.lw,hy),es=o.est?' <small>(estimated, not on Les\'s sheet)</small>':'';
+  if(o.v==null||o.v==='?')return `<div class="lst warn">${k==='hw'?'Arrive':'Leave'}: Conwy ${H} ${hy.toFixed(2)} m is not on Les's sheet. Check with Les.</div>`;
+  if(o.v==='any')return `<div class="lst ok">${k==='hw'?'You can arrive at Conwy any time this tide':'You can leave any time'}${es}</div>`;
+  const t=ev.t+o.v*6e4;
+  if(k==='lw')return now>=t?`<div class="lst ok">✓ You can leave now <small>(from ${wh(t,now)})</small>${es}</div>`:`<div class="lst wait">Leave from <b>${wh(t,now)}</b>, in ${dur(t-now)}${es}</div>`;
+  return now<=t?`<div class="lst ok">Arrive at Conwy by <b>${wh(t,now)}</b>, ${dur(t-now)} left${es}</div>`:`<div class="lst bad">✗ Too late to arrive at Conwy this tide <small>(was by ${wh(t,now)})</small>${es}</div>`};
+ const status=`<div class="card"><h2>Now ${fmt0(now)}${lesUser?' <span class="note">(you are looking at a different tide; Back and the button again return to now)</span>':''}</h2>${cInfo(lw,'lw')}${stLine(lw,'lw')}${cInfo(hw,'hw')}${stLine(hw,'hw')}<div class="note">Updates every minute.</div></div>`;
+ const tbl=(rows,ev,k)=>{const H=k==='hw'?'HW':'LW';if(!ev)return `<span class="note">No Liverpool ${H} in the stored data.</span>`;
+  const c=pair(ev),useC=LES_HEIGHT==='conwy',hy=useC?(c?c.y:null):ev.y;
+  const head=`<div class="lhead"><span class="${k==='hw'?'up':'dn'}">Reference time: Liverpool ${H}</span> <b>${fmt0(ev.t)} · ${dayW(ev.t)}</b><br>Height used: <b>${useC?'Conwy':'Liverpool'} ${H} ${hy!=null?hy.toFixed(2)+' m':'not found'}</b>${hy!=null?` · approx ${fmt0(useC?c.t:ev.t)} · ${dayW(useC?c.t:ev.t)}`:''}${hy!=null?` <span class="note">(rounded to ${(Math.round(hy*10)/10).toFixed(1)} m)</span>`:''}<br><span class="note">${useC?(c?`Conwy ${H} is at ${fmt0(c.t)}, the nearest Conwy ${H} to this Liverpool ${H}. `:'')+`Liverpool's own ${H} height (${ev.y.toFixed(2)} m) is not used.`:(c?`Conwy ${H} height ${c.y.toFixed(2)} m is not used.`:'')}</span></div>`;
+  if(hy==null)return head+`<div class="lmsg">No Conwy ${H} found within 3 hours of this Liverpool ${H}. Check with Les.</div>`;
+  const L=lesLook(rows,hy),est=!L.row&&L.lo&&L.hi?(typeof L.lo[1]==='number'&&typeof L.hi[1]==='number'?Math.round(L.lo[1]+(L.hi[1]-L.lo[1])*(hy-L.lo[0])/(L.hi[0]-L.lo[0])):L.lo[1]==='any'&&L.hi[1]==='any'?'any':null):null,near=L.row?[L.row[0]]:est!=null?[]:[L.lo&&L.lo[0],L.hi&&L.hi[0]],hit=L.row&&L.row[1]!=='?';
+  // In-between Conwy height (Geoff, 14 Dec 2026): insert an estimated row, blended in a straight line between the written rows either side
+  const estRow=est==null?'':`<tr class="lest"><td>${hy.toFixed(2)} m<br><small>approx ${fmt0(useC?c.t:ev.t)} · ${dayW(useC?c.t:ev.t)}</small></td><td>${lesVal(est)}<br><small>estimated</small></td><td>${est==='any'?'Any time':(k==='hw'?'By ':'From ')+wh(ev.t+est*6e4,ev.t)}<br><small>Estimated, not on Les's sheet</small></td></tr>`;
+  if(est!=null)return `${head}<div class="lmsg lestm">${hy.toFixed(2)} m is not on Les's sheet. The highlighted row is <b>estimated</b> between ${L.lo[0].toFixed(1)} m (${lesVal(L.lo[1])}) and ${L.hi[0].toFixed(1)} m (${lesVal(L.hi[1])}). Check with Les.</div><div class="tblwrap"><table><tr><th>${useC?'Conwy height':'Liverpool '+H+' height'}</th><th>Time after ${H} Liverpool</th><th>${k==='hw'?'Latest time to arrive at Conwy':'Time to leave marina'}</th></tr>${rows.map(r=>{const v=r[1],calc=v==='any'?'Any time':v==='?'?'?':(k==='hw'?'By ':'From ')+wh(ev.t+v*6e4,ev.t);return `<tr><td>${r[0].toFixed(1)} m</td><td>${lesVal(v)}</td><td>${calc}</td></tr>`+(r[0]===L.lo[0]?estRow:'')}).join('')}</table></div>`;
+  const msg=L.row?(L.row[1]==='?'?`<div class="lmsg">${L.r.toFixed(1)} m shows "?" on the sheet. Check with Les.</div>`:''):`<div class="lmsg">${hy.toFixed(2)} m is not on the sheet${L.lo&&L.hi?': it is between '+L.lo[0].toFixed(1)+' m and '+L.hi[0].toFixed(1)+' m':L.hi?': it is below '+L.hi[0].toFixed(1)+' m':': it is above '+L.lo[0].toFixed(1)+' m'}. Check with Les.</div>`;
+  const tr=rows.map(r=>{const v=r[1],calc=v==='any'?'Any time':v==='?'?'?':(k==='hw'?'By ':'From ')+wh(ev.t+v*6e4,ev.t),on=near.some(x=>x!=null&&Math.abs(x-r[0])<1e-6);return `<tr class="${on?(hit?'nowrow':'lnear'):''}"><td>${r[0].toFixed(1)} m${on&&hit?`<br><small>${hy.toFixed(2)} m · approx ${fmt0(useC?c.t:ev.t)} · ${dayW(useC?c.t:ev.t)}</small>`:''}</td><td>${lesVal(v)}</td><td>${calc}</td></tr>`}).join('');
+  return `${head}${msg}<div class="tblwrap"><table><tr><th>${useC?'Conwy height':'Liverpool '+H+' height'}</th><th>Time after ${H} Liverpool</th><th>${k==='hw'?'Latest time to arrive at Conwy':'Time to leave marina'}</th></tr>${tr}</table></div>`};
+ // Coming tides as rows (Geoff, 15 Dec 2026): each row is one coming Conwy LW/HW with its approx time and day, the sheet time after the paired Liverpool LW/HW, and the clock time
+ const tbl2=k=>{const H=k==='hw'?'HW':'LW',cur=k==='hw'?hw:lw;if(!cur)return `<span class="note">No Liverpool ${H} in the stored data.</span>`;
+  const list=E.filter(e=>e.hw===(k==='hw')&&e.t>=cur.t).slice(0,6);
+  const tr=list.map(ev=>{const c=pair(ev),x=LES_HEIGHT==='conwy'?c:ev,isCur=ev===cur,ref=`<small>after Liverpool ${H} ${fmt0(ev.t)} · ${dayW(ev.t)}</small>`;
+   if(!x)return `<tr class="lnear${isCur?' lcur':''}"><td>–</td><td>${ref}</td><td>No Conwy ${H} found. Check with Les.</td></tr>`;
+   const o=lesOff(k==='hw'?LES.hw:LES.lw,x.y);let cls='',when;
+   if(o.v==null||o.v==='?'){cls='lnear';when='Not on Les\'s sheet. Check with Les.'}
+   else if(o.v==='any')when='Any time';
+   else{const t=ev.t+o.v*6e4;when=(k==='hw'?'By ':'From ')+fmt0(t)+' · '+dayW(t)}
+   if(o.est&&!cls)cls='lest';
+   return `<tr class="${cls}${isCur?' lcur':''}"><td><b>${x.y.toFixed(2)} m</b><br><small>approx ${fmt0(x.t)} · ${dayW(x.t)}</small></td><td>${o.v==null?'–':lesVal(o.v)}${o.est?' <small>(estimated)</small>':''}<br>${ref}</td><td>${when}${o.est?'<br><small>Estimated, not on Les\'s sheet</small>':''}${isCur?'<br><small>◀ current tide</small>':''}</td></tr>`});
+  // Les's original heights as quieter rows (Geoff, 15 Dec 2026): written value -> time from the current Liverpool LW/HW, blank -> N/A; merged with the tide rows in height order
+  const hs=list.map(ev=>{const x=LES_HEIGHT==='conwy'?pair(ev):ev;return x?x.y:-1});
+  const SH=k==='hw'?[7.0,...Array.from({length:28},(_,i)=>Math.round((7.2+i*0.1)*10)/10)]:Array.from({length:35},(_,i)=>Math.round((0.6+i*0.1)*10)/10);
+  const sr=SH.map(h=>{const row=(k==='hw'?LES.hw:LES.lw).find(r=>Math.abs(r[0]-h)<1e-6),v=row?row[1]:null,calc=v==null?'N/A':v==='any'?'Any time':v==='?'?'?':(k==='hw'?'By ':'From ')+fmt0(cur.t+v*6e4)+' · '+dayW(cur.t+v*6e4);return{h,s:`<tr class="lsheet"><td>${h.toFixed(1)} m</td><td>${v==null?'N/A':lesVal(v)}</td><td>${calc}</td></tr>`}});
+  const all=[...sr,...tr.map((s,i)=>({h:hs[i],s,t:1}))].sort((a,b)=>a.h-b.h||(a.t?1:0)-(b.t?1:0));
+  return `<div class="lhead">Les's sheet rows (grey) use <b>Liverpool ${H} ${fmt0(cur.t)} · ${dayW(cur.t)}</b>, the current tide, as the reference time. Bold rows with a day are the coming Conwy tides, each with its own Liverpool reference.</div><div class="tblwrap"><table><tr><th>Conwy height</th><th>Time after ${H} Liverpool</th><th>${k==='hw'?'Latest time to arrive at Conwy':'Time to leave marina'}</th></tr>${all.map(x=>x.s).join('')}</table></div><div class="note">Grey: Les's sheet (N/A = blank on the sheet). Blue outline: current tide. Purple: estimated between two written rows of Les's sheet. Amber: not covered by the sheet.</div>`};
+ // Time Conwy reaches each of Les's heights (Geoff, 15 Dec 2026): after the paired Conwy LW (rising) or HW (falling), on a cosine curve to the next Conwy HW/LW; the real Conwy LW/HW is interleaved in bold
+ const cross=(a,b,h)=>{if((h-a.y)*(h-b.y)>0)return null;const q=Math.acos(Math.max(-1,Math.min(1,1-2*(h-a.y)/(b.y-a.y))))/Math.PI;return a.t+(b.t-a.t)*q};
+ const tbl3=k=>{const H=k==='hw'?'HW':'LW',cur=k==='hw'?hw:lw;if(!cur)return `<span class="note">No Liverpool ${H} in the stored data.</span>`;
+  const c=pair(cur),nx=c?C[C.indexOf(c)+1]:null,rows=k==='hw'?LES.hw:LES.lw,dt=t=>fmt0(t)+' · '+dayW(t);
+  const SH=k==='hw'?[7.0,...Array.from({length:28},(_,i)=>Math.round((7.2+i*0.1)*10)/10)]:Array.from({length:35},(_,i)=>Math.round((0.6+i*0.1)*10)/10);
+  const calc=v=>v==null?'N/A':v==='any'?'Any time':v==='?'?'?':(k==='hw'?'By ':'From ')+dt(cur.t+v*6e4);
+  const items=SH.map(h=>{const row=rows.find(r=>Math.abs(r[0]-h)<1e-6),v=row?row[1]:null,t=c&&nx?cross(c,nx,h):null;return{h,s:`<tr class="lsheet"><td>${h.toFixed(1)} m</td><td>${t!=null?dt(t):'N/A'}</td><td>${v==null?'N/A':lesVal(v)}</td><td>${calc(v)}</td></tr>`}});
+  if(c){const o=lesOff(rows,c.y),bad=o.v==null||o.v==='?',cls=bad?'lnear':o.est?'lest':'nowrow';items.push({h:c.y,t:1,s:`<tr class="${cls} lcur"><td><b>${c.y.toFixed(2)} m</b><br><small>real Conwy ${H}</small></td><td><b>${dt(c.t)}</b></td><td>${bad?'–':lesVal(o.v)}${o.est?' <small>(estimated)</small>':''}</td><td>${bad?'Not on Les\'s sheet. Check with Les.':calc(o.v)}${o.est?'<br><small>Estimated, not on Les\'s sheet</small>':''}</td></tr>`})}
+  items.sort((a,b)=>a.h-b.h||(a.t?1:0)-(b.t?1:0));
+  return `<div class="lhead">Reference: <b>Liverpool ${H} ${dt(cur.t)}</b> · Real Conwy ${H}: <b>${c?c.y.toFixed(2)+' m at '+dt(c.t):'not found'}</b></div><div class="tblwrap"><table><tr><th>Conwy height</th><th>Conwy ${k==='hw'?'falls to':'rises to'} this height</th><th>Time after ${H} Liverpool</th><th>${k==='hw'?'Latest time to arrive at Conwy':'Time to leave marina'}</th></tr>${items.map(x=>x.s).join('')}</table></div><div class="note">"Conwy ${k==='hw'?'falls to':'rises to'} this height" is when Conwy's predicted tide passes that height after this ${H}, on its way to the next Conwy ${k==='hw'?'LW':'HW'}${nx?' ('+nx.y.toFixed(2)+' m at '+dt(nx.t)+')':''}. It is worked out on a smooth cosine curve between EasyTide's Conwy high and low water times and heights (the same curve as the page's graphs), so it is approximate. N/A in that column means Conwy does not reach that height on this tide; N/A in the last two columns means the sheet is blank. Grey rows are Les's sheet; the bold row is the real Conwy ${H}.</div>`};
+ el.innerHTML=`<div class="row" style="margin-bottom:10px"><button onclick="tab='glance';render();scrollTo(0,0)">‹ Back</button></div>
+ <div style="background:#ff5252;color:#fff;border:3px solid #fff;border-radius:12px;padding:16px;margin-bottom:14px;text-align:center;font-size:1.4rem;font-weight:800;line-height:1.3">⚠ NOT LIVE YET<br><span style="font-size:1rem;font-weight:600">This page is still being built and tested. Do not rely on these times.</span></div>
+ <div class="card"><h2>Les's Conwy tides</h2><div class="note" style="color:var(--ink)">From Les's sheet for sailing between Llandudno marina and Conwy. The height that picks the row is the <b>Conwy</b> low or high water height for that tide. The <b>Liverpool</b> low or high water is only the reference time: the sheet's "time after" is added to it to give the last column (UK local time).</div>
+ <div class="lwarnbox"><b>This is a rough guide for vessels drawing up to 1 metre. If in doubt no access later than four hours ebb on Scabs on spring tides.</b><br>Not for navigation: use approved RNLI tools.</div></div>
+ ${status}
+ <div class="card"><h2>Earliest time to leave marina after Liverpool LW</h2>${tbl3('lw')}</div>
+ <div class="card"><h2>Latest time to arrive at Conwy after Liverpool HW</h2>${tbl3('hw')}</div>
+ <details class="card" ${lesOpen?'open':''} ontoggle="lesOpen=this.open"><summary><b>Les's full sheet</b> <span class="note">(with the current tide marked)</span></summary><h2 style="margin-top:10px">Earliest time to leave marina after Liverpool LW</h2>${tbl(LES.lw,lw,'lw')}<h2 style="margin-top:14px">Latest time to arrive at Conwy after Liverpool HW</h2>${tbl(LES.hw,hw,'hw')}</details>
+ <div class="note" style="margin-bottom:10px">Only rows written on Les's sheet are shown; blank rows are left out and never filled in. The height used is rounded to the nearest 0.1 m: a matching row is highlighted blue; if it falls between two written rows, an <b>estimated</b> row (purple) is added, blended in a straight line between them and labelled "Estimated, not on Les's sheet". Heights beyond the sheet, or next to a "?" or "any time" row, are shown in amber with "Check with Les". The sheet has no 7.1 m row.</div>`}
+const lesSrc=()=>`<b>Liverpool tides:</b> Admiralty EasyTide predictions for Liverpool (Gladstone Dock), station 0451 (UK Hydrographic Office), stored with this page by the daily tide refresh. Last downloaded: ${stamp(DATA_UPDATED)}. It gives the reference times. <b>Conwy tides:</b> EasyTide station 0471A, also stored by the daily refresh; its LW/HW heights pick the sheet row, paired with the Liverpool LW/HW nearest in time (within 3 hours). <b>Times after LW/HW</b> are from Les's sheet.`;
+function tideChart(id,from,to,tick,hp){
+  const c=frame(id,from,to,8,2,tick);let d='';
+  for(let t=from;t<=to;t+=3e5){const y=hAt(t);if(y!==null)d+=(d?'L':'M')+c.xs(t).toFixed(1)+','+c.ys(y).toFixed(1)}
+  let svg=c.g+(d?`<path d="${d}" fill="none" stroke="#4cc3e8" stroke-width="2.5"/>`:'');
+  if(hp){const pph=(c.W-c.m.l-c.m.r)/((to-from)/H1),full=pph>=48,lb=(x,y,s,sz,cl)=>`<text x="${x}" y="${y}" fill="${cl||'#eaf4fa'}" font-size="${sz}" font-weight="600" stroke="#12344c" stroke-width="4" paint-order="stroke" text-anchor="middle">${s}</text>`;
+   hp.forEach((t,i)=>{const r=ruleAt(t);if(!r||t<from||t>to)return;const x=c.xs(t),y=c.ys(r.y),fall=r.rate<0,up=!fall&&(full||i%2===0),cl='#eaf4fa';
+    svg+=`<circle cx="${x}" cy="${y}" r="4" fill="#eaf4fa" stroke="#4cc3e8" stroke-width="2"/>`+(full?(fall?lb(x,y+18,fmt0(t),11,cl)+lb(x,y+32,r.y.toFixed(1),13,cl):lb(x,y-24,fmt0(t),11,cl)+lb(x,y-10,r.y.toFixed(1),13,cl)):lb(x,up?y-10:y+20,r.y.toFixed(1),12,cl))})}
+  const rn=ruleAt(now);svg+=nowMark(c,from,to,rn?rn.y.toFixed(1)+' m':null);
+  ex.filter(e=>e.t>=from&&e.t<=to).forEach(e=>svg+=hp?`<circle cx="${c.xs(e.t)}" cy="${c.ys(e.y)}" r="5" fill="${e.hw?'#ffd166':'#7fd6a8'}"/>`+[[fmt0(e.t),11],[e.y.toFixed(1),13]].map(([s,sz],k)=>`<text x="${Math.min(Math.max(c.xs(e.t),c.m.l+20),c.W-c.m.r-20)}" y="${c.ys(e.y)+(e.hw?(k?-10:-24):(k?32:18))}" fill="${e.hw?'#ffd166':'#7fd6a8'}" font-size="${sz}" font-weight="700" stroke="#12344c" stroke-width="4" paint-order="stroke" text-anchor="middle">${s}</text>`).join(''):`<circle cx="${c.xs(e.t)}" cy="${c.ys(e.y)}" r="4" fill="${e.hw?'#ffd166':'#7fd6a8'}"/><text x="${Math.min(Math.max(c.xs(e.t),c.m.l+40),c.W-c.m.r-40)}" y="${c.ys(e.y)+(e.hw?-9:20)}" fill="#eaf4fa" font-size="13" font-weight="600" stroke="#12344c" stroke-width="4" paint-order="stroke" text-anchor="middle">${fmt0(e.t)} · ${e.y.toFixed(1)}</text>`);
+  c.el.setAttribute('viewBox',`0 0 ${c.W} ${c.H}`);c.el.innerHTML=svg}
+function windChart(id,from,to,tick){
+  let mx=0;for(let t=from;t<=to;t+=H1){const w=windAt(t);if(w)mx=Math.max(mx,w.g)}
+  const step=mx>30?10:5,ymax=Math.max(10,Math.ceil(mx/step)*step),c=frame(id,from,to,ymax,step,tick);let ds='',dg='';
+  for(let t=from;t<=to;t+=9e5){const w=windAt(t);if(!w)continue;const x=c.xs(t).toFixed(1);ds+=(ds?'L':'M')+x+','+c.ys(w.s).toFixed(1);dg+=(dg?'L':'M')+x+','+c.ys(w.g).toFixed(1)}
+  let svg=c.g+(dg?`<path d="${dg}" fill="none" stroke="#ffd166" stroke-width="2.5" stroke-dasharray="6 4"/>`:'')+(ds?`<path d="${ds}" fill="none" stroke="#4cc3e8" stroke-width="3"/>`:'');
+  const wn=windAt(now);svg+=nowMark(c,from,to,wn?Math.round(wn.s)+' kn':null);
+  svg+=`<text x="${c.m.l+8}" y="${c.m.t+8}" fill="#4cc3e8" font-size="12" font-weight="700">— speed</text><text x="${c.m.l+80}" y="${c.m.t+8}" fill="#ffd166" font-size="12" font-weight="700">- - gusts · chart in knots</text>`;
+  c.el.setAttribute('viewBox',`0 0 ${c.W} ${c.H}`);c.el.innerHTML=svg}
+// ---- views
+let tab='glance',mode='12';
+const winOf=m=>m==='12'?[Math.floor((now-start)/H1)*H1+start-H1,Math.floor((now-start)/H1)*H1+start+11*H1]:[start,end];
+function hiNow(sel){const rs=[...document.querySelectorAll(sel+' tr[data-t]')];if(!rs.length)return;const d=r=>Math.abs(+r.dataset.t-now),m=Math.min(...rs.map(d));rs.forEach(r=>{if(d(r)===m)r.classList.add('nowrow')})}
+function renderTides(){
+  const [from,to]=winOf(mode),inView=ex.filter(e=>e.t>=from&&e.t<(mode==='12'?to+H1:to));
+  document.getElementById('ev').innerHTML=inView.length?inView.map(e=>`<div class="${e.hw?'':'lw'}"><span>${e.hw?'High water':'Low water'}</span><b>${fmt0(e.t)}</b><span>${e.y.toFixed(1)} m${e.t>=end?' · next day':e.t<start?' · yesterday':''}</span></div>`).join(''):'<span class="note">No tide data for this period.</span>';
+  tideChart('chart-t',from,mode==='12'?to+H1:to,mode==='12'?2:3);
+  const tw=[1,3,6,9,11,12];let out='';
+  for(let i=0;i<ex.length-1;i++){const a=ex[i],b=ex[i+1],hi=mode==='12'?to+H1:to;
+    if(mode==='12'?!(b.t>from&&a.t<hi):!(a.t>=start&&a.t<end))continue;
+    const dur=b.t-a.t,range=b.y-a.y,sign=range>0?1:-1,cls=sign>0?'up':'dn';
+    const pts=[{t:a.t,h:`<tr data-t="${a.t}"><td>${a.hw?'High':'Low'} water</td><td>${fmtT(a.t)}</td><td>${a.y.toFixed(1)}</td><td></td></tr>`}];let pf=0;
+    tw.forEach((f,k)=>{const t=a.t+dur*(k+1)/6,y=a.y+range*f/12,rate=range*((f-pf)/12)/(dur/6/H1);pf=f;
+      pts.push({t,h:`<tr data-t="${t}"><td>${k===5?(b.hw?'High':'Low')+' water':'Sixth '+(k+1)+' of 6'}</td><td>${fmtT(t)}</td><td>${y.toFixed(1)}</td><td class="${cls}">${rate>0?'+':'−'}${Math.abs(rate).toFixed(1)}</td></tr>`})});
+    const r=pts.filter(q=>mode!=='12'||(q.t>=from&&q.t<=hi)).map(q=>q.h).join('');
+    out+=`<div class="card"><h2>${a.hw?'High → Low':'Low → High'}: ${fmtT(a.t)} to ${fmtT(b.t)} <span class="note">(range ${Math.abs(range).toFixed(1)} m, ${sign>0?'rising':'falling'})</span></h2><div class="tblwrap"><table><tr><th></th><th>Time</th><th>Height (m)</th><th>${sign>0?'Rise':'Fall'} in this sixth (m/h)</th></tr>${r}</table></div></div>`}
+  document.getElementById('legs').innerHTML=out;hiNow('#legs')}
+function renderWind(){
+  const el=document.getElementById('wind');if(!wt.length){el.innerHTML=noWind;return}
+  const [from,to]=winOf(mode),hi=mode==='12'?to+H1:to;let rows='';
+  for(let t=from;t<=hi;t+=H1){const w=windAt(t);if(!w)continue;rows+=`<tr data-t="${t}"><td>${fmt0(t)}${t>=end?' (+1d)':''}</td><td>${both(w.s)}</td><td>${both(w.g)}</td><td>${arrow(w.d)} ${compass(w.d)}</td></tr>`}
+  el.innerHTML=`<div class="card"><svg id="chart-w"></svg></div><div class="card"><div class="tblwrap"><table><tr><th>Time</th><th>Speed (kn / mph)</th><th>Gust (kn / mph)</th><th>From</th></tr>${rows||'<tr><td colspan="4">No wind data for this period.</td></tr>'}</table></div></div>`;
+  windChart('chart-w',from,hi,mode==='12'?2:3);hiNow('#wind')}
+function renderMoon(){
+  const a=ageAt(now),[g,n]=phaseName(a),ev=nextEvents(),r0=dayRange(0);
+  let h=`<div class="card"><div class="grid"><div class="tile"><span>Moon now</span><b class="big">${g}</b><b>${n}</b><small>${Math.round(illum(a)*100)}% lit · ${a.toFixed(1)} days old</small></div><div class="tile"><span>Tides now</span><b>${springState(now)}</b>${r0!==null?`<small>Today's range ${r0.toFixed(1)} m</small>`:''}</div></div></div>`;
+  h+=`<div class="card"><h2>Coming up</h2><div class="tblwrap"><table>${ev.map(e=>`<tr><td>${e[1]}</td><td>${ukDay(e[0])}</td></tr>`).join('')}</table></div></div>`;
+  if(mode!=='12'){let rows='';for(let k=0;k<14;k++){const t=start+k*864e5+12*H1,aa=ageAt(t),[gg,nn]=phaseName(aa),rg=dayRange(k);rows+=`<tr><td>${ukDay(t)}</td><td>${gg} ${nn}</td><td>${Math.round(illum(aa)*100)}%</td><td>${springState(t)}</td><td>${rg!==null?rg.toFixed(1):'–'}</td></tr>`}
+   h+=`<div class="card"><h2>Next 14 days</h2><div class="tblwrap"><table><tr><th>Day</th><th>Phase</th><th>Lit</th><th>Tides</th><th>Range (m)</th></tr>${rows}</table></div></div>`}
+  document.getElementById('moon').innerHTML=h}
+function renderGlance(){
+  const from=Math.floor((now-start)/H1)*H1+start,tn=ruleAt(now),wn=windAt(now),a=ageAt(now),[mg,mn]=phaseName(a);
+  const nxt=ex.find(e=>e.t>now),to=nxt?nxt.t:from+4*H1,gTo=from+12*H1;
+  let h=`<div class="card"><div class="grid">
+   <div class="tile"><span>Tide now</span><b>${tn?tn.y.toFixed(1)+' m':'–'}</b><small>${tn?(tn.rate>0?'Rising ':'Falling ')+Math.abs(tn.rate).toFixed(1)+' m/h':''}${nxt?' · '+(nxt.hw?'HW ':'LW ')+fmt0(nxt.t)+' ('+nxt.y.toFixed(1)+' m)':''}</small></div>
+   <div class="tile"><span>Wind now</span><b>${wn?arrow(wn.d)+' '+Math.round(wn.s)+' kn · '+mph(wn.s)+' mph':'–'}</b><small>${wn?compass(wn.d)+' · gusts '+Math.round(wn.g)+' kn · '+mph(wn.g)+' mph':'Not loaded yet'}</small></div>
+   <div class="tile"><span>Sea state now (estimate)</span><b>${wn?seaAt(wn,now).t:'–'}</b><small>${wn?'About '+seaAt(wn,now).hs+' m wind-sea · Beaufort force '+seaAt(wn,now).bf+(seaAt(wn,now).left?' · mostly leftover sea from earlier onshore wind':''):'Needs wind data'}</small></div>
+   <div class="tile"><span>Moon</span><b>${mg} ${mn}</b><small>${Math.round(illum(a)*100)}% lit · ${springState(now)}</small></div></div></div>
+   <div class="card"><div class="gh" style="margin-bottom:8px"><h2>Llandudno tide</h2><!-- Link to Les's Conwy tides hidden 20 Dec 2026 at Geoff's request. To restore, put back: <button class="lesbtn" onclick="lesUser=false;tab='les';render();scrollTo(0,0)">Les's Conwy tides ›</button> --></div><svg id="chart-g"></svg></div>`;
+  let rows='',cards='';const prv=[...ex].reverse().find(e=>e.t<=now),pts=[],hEnd=from+6*H1;
+  if(prv&&nxt){const i0=ex.indexOf(prv);for(let i=i0;i<ex.length-1&&ex[i].t<=hEnd+8*H1;i++){const a=ex[i],b=ex[i+1],dur=b.t-a.t,rg=b.y-a.y;for(let k=i===i0?0:1;k<=6;k++)pts.push({t:a.t+dur*k/6,ev:k===0?a:k===6?b:null,k,y:{y:a.y+rg*CUM[k]/12,rate:k?rg*((CUM[k]-CUM[k-1])/12)/(dur/6/H1):0}})}}
+  else{for(let t=from;t<to;t+=H1)pts.push({t,ev:null,k:null,y:ruleAt(t)});if(nxt)pts.push({t:nxt.t,ev:nxt,k:6,y:{y:nxt.y,rate:0}})}
+  const curP=pts.filter(q=>q.t<=now).pop(),stopE=ex.find(e=>e.t>=hEnd),stopT=stopE?stopE.t:hEnd,shown=pts.filter(q=>q.t>=(curP?curP.t:from)&&q.t<=stopT);
+  for(const q of shown){const {t,ev,k,y}=q,w=windAt(t),cur=q===curP,lab=ev?(ev.hw?'High water':'Low water'):k!=null?'Sixth '+k+' of 6':'';
+   cards+=`<div class="hc${cur?' cur':''}"><div class="hct">${fmt0(t)}${t>=end?' (+1d)':''}${lab?' · '+lab:''}${cur?' · now':''}</div><div class="hcg"><div><span>Tide</span><b>${y?y.y.toFixed(1)+' m':'–'}</b><small class="${ev?(ev.hw?'up':'dn'):y&&y.rate>0?'up':'dn'}">${ev?'':y?(y.rate>0?'↑ rising ':'↓ falling ')+Math.abs(y.rate).toFixed(1)+' m/h':''}</small></div><div><span>Wind</span><b>${w?Math.round(w.s)+' kn · '+mph(w.s)+' mph':'–'}</b><small>${w?'gusts '+Math.round(w.g)+' / '+mph(w.g)+'<br>from '+arrow(w.d)+' '+compass(w.d):''}</small></div><div><span>Sea (est.)</span><b>${w?seaAt(w,t).t:'–'}</b><small>${w?'about '+seaAt(w,t).hs+' m':''}</small></div></div></div>`;
+   rows+=`<tr class="${cur?'nowrow':''}"><td>${fmt0(t)}${t>=end?' (+1d)':''}</td><td>${ev?'<b class="'+(ev.hw?'up':'dn')+'">'+lab+'</b>':lab}</td><td>${y?y.y.toFixed(1):'–'}</td><td class="${ev?(ev.hw?'up':'dn'):y&&y.rate>0?'up':'dn'}">${ev?'':y?(y.rate>0?'+':'−')+Math.abs(y.rate).toFixed(1):'–'}</td><td>${w?both(w.s):'–'}</td><td>${w?both(w.g):'–'}</td><td>${w?arrow(w.d)+' '+compass(w.d):'–'}</td><td>${w?seaAt(w,t).hs+' m<br><small>'+seaAt(w,t).t+'</small>':'–'}</td></tr>`}
+  h+=`<div class="card gc">${cards}<div class="note">From the sixth we are in now (highlighted) for at least six hours from the start of the current hour, carried on to the next high or low water after that, one row per sixth. Each tide's sixths use the rule of twelfths calculated from the high or low water before it, so earlier rows are hidden but still used.</div></div><div class="card gt"><div class="tblwrap"><table><tr><th>Time</th><th>Stage</th><th>Tide (m)</th><th>Rise/fall in this sixth (m/h)</th><th>Wind (kn / mph)</th><th>Gust (kn / mph)</th><th>From</th><th>Sea (est.)</th></tr>${rows}</table></div><div class="note">From the sixth we are in now (highlighted) for at least six hours from the start of the current hour, carried on to the next high or low water after that, one row per sixth. Each tide's sixths use the rule of twelfths calculated from the high or low water before it, so earlier rows are hidden but still used.</div></div>`;
+  document.getElementById('glance').innerHTML=h;tideChart('chart-g',now,(a=>a.length?a[Math.min(7,a.length-1)].t:gTo)(pts.filter(q=>q.t>now)),1,pts.filter(q=>!q.ev).map(q=>q.t))}
+const ago=iso=>{if(!iso)return null;const m=Math.max(0,Math.round((now-new Date(iso))/6e4));return m<60?m+' min ago':m<2880?Math.floor(m/60)+' h '+(m%60)+' min ago':Math.floor(m/1440)+' days ago'};
+const ageMin=iso=>iso?(now-new Date(iso))/6e4:null;
+function updLine(){return `Page updated ${fmt0(now)}`}
+const stamp=iso=>iso?new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(iso)).replace(',',''):'time not recorded';
+const ukd=k=>k?k.split('-').reverse().join('/'):'–';
+function srcNote(t){
+  const ks=Object.keys(DATA).sort(),tide=`<b>Tides:</b> Admiralty EasyTide predictions for Llandudno (UK Hydrographic Office). Stored with this page and downloaded once a day (about 03:07 UTC). Last downloaded: ${stamp(DATA_UPDATED)}; holds ${ukd(ks[0])} to ${ukd(ks[ks.length-1])}. Heights between high and low use the rule of twelfths (1, 2, 3, 3, 2, 1 twelfths of the range per sixth of the duration).`;
+  const wind=`<b>Wind:</b> forecast for Llandudno (wind at 10 m, air temperature at 2 m) from the <a href="https://api.met.no/" style="color:var(--acc)">Norwegian Meteorological Institute (MET Norway)</a> Locationforecast, data licensed under CC BY 4.0. MET Norway does not give gusts for this location, so gusts are estimated as 1.6 times the mean wind speed and are only a rough guide. The last 24 hours of earlier forecasts are kept so the sea-state estimate can allow for leftover sea. Wind chill is calculated in this page from the air temperature and wind speed using the standard JAG/TI formula, also used by the Met Office, Environment Canada and the US National Weather Service, and only when it is 10°C or below and the wind is above 4.8 km/h. It is an index of how cold exposed skin feels and ignores humidity, sun, spray and wet clothing. Stored with this page and checked every 3 hours (20 minutes past 00, 03, 06 … UTC). Last downloaded: ${wt.length?stamp(WIND_UPDATED):'not yet'}${wt.length?'; covers '+stamp(new Date(wt[0]).toISOString())+' to '+stamp(new Date(wt[wt.length-1]).toISOString()):''}.`;
+  const moon=`<b>Moon and spring/neap:</b> calculated in this page from the date and time using the mean lunar cycle (29.53 days), so always current when you open it and nothing is downloaded. Spring and neap timing assumes tides peak about 1.5 days after new and full moon, so it is approximate.`;
+  const sea=`<b>Sea state (estimate):</b> calculated in this page from the forecast wind speed and direction with a simple fetch-limited wave formula, using assumed open-water distances for 16 wind directions, blended smoothly between them. Llandudno bay is treated as sheltered by land from ESE round to W (Little Orme, the mainland and the Great Orme: 2 to 15 km), and open from about WNW through N to ENE across the Irish Sea and Liverpool Bay (WNW 30 km, NW 200 km towards Ireland, NNW 100 km to the Isle of Man, N 130 km, NNE 100, NE 75, ENE 50). Sea raised by earlier onshore wind is carried forward for up to 12 hours, fading by about two thirds every 6 hours, so the bay does not show as calm the moment the wind drops or goes offshore. It still ignores swell from distant storms, tidal streams, wind against tide, shallow water near the beach and how long the wind has been blowing. Conditions off the Great Orme and outside the bay can be much rougher than inside it. Real conditions can be much rougher or calmer. Sea-state terms follow the Douglas scale by wave height; force is Beaufort from wind speed.`;
+  if(t==='les')return lesSrc();
+  return t==='tides'?tide:t==='wind'?wind:t==='moon'?moon:[tide,wind,sea,moon].join('<br><br>')}
+function render(){
+  document.querySelectorAll('.sec').forEach(s=>s.style.display=s.id===tab?'':'none');
+  document.querySelectorAll('#mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  document.getElementById('vtabs').style.display=tab==='glance'||tab==='les'?'none':'';
+  document.getElementById('b12').classList.toggle('on',mode==='12');document.getElementById('bday').classList.toggle('on',mode!=='12');
+  ({glance:renderGlance,tides:renderTides,wind:renderWind,moon:renderMoon,les:renderLes})[tab]();
+  document.getElementById('srcnote').innerHTML=srcNote(tab);document.getElementById('upd').innerHTML=updLine();try{let sb=document.getElementById('stale');if(!sb){sb=document.createElement('div');sb.id='stale';sb.setAttribute('role','alert');sb.style.cssText='display:none;margin:8px 0;padding:8px 12px;border:2px solid #f0a020;border-radius:8px;background:rgba(240,160,32,.15);color:#ffd27a;font-size:14px;text-align:center';document.getElementById('mtabs').insertAdjacentElement('afterend',sb)}const ageH=(now-Date.parse(WIND_UPDATED))/36e5;if((tab==='glance'||tab==='wind')&&ageH>9){sb.style.display='block';sb.textContent='⚠ Wind, temperature and sea-state figures are out of date: the wind forecast was last downloaded about '+Math.round(ageH)+' hours ago. Treat them with caution.'}else if((tab==='glance'||tab==='wind')&&!WIND_UPDATED){sb.style.display='block';sb.textContent='⚠ The wind forecast could not be loaded. Try refreshing the page.'}else sb.style.display='none'}catch(e){}{const wn=windAt(now),el=document.getElementById('temp');if(wn&&wn.c!==null){const t=wn.c,v=wn.s*1.852,wc=(t<=10&&v>=4.8)?13.12+0.6215*t-11.37*Math.pow(v,0.16)+0.3965*t*Math.pow(v,0.16):null;el.innerHTML=Math.round(t)+'°C<small>air now</small><small>'+(wc!==null?'wind chill '+Math.round(wc)+'°C':(t>10?'no wind chill<br>above 10°C':'light wind:<br>no wind chill'))+'</small>'}else el.innerHTML=''}}
+document.getElementById('mtabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
+document.getElementById('b12').onclick=()=>{mode='12';render()};
+document.getElementById('bday').onclick=()=>{mode='day';render()};
+addEventListener('resize',render);
+// keep "now" current: recalculate the clock-dependent values every minute and when the page is brought back to the front
+function tick(){
+  now=Date.now();
+  p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
+  start=now-((+p.hour*60+ +p.minute)*60+ +p.second)*1000;end=start+864e5;todayIso=isoOf(now);
+  const dq=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'long',day:'numeric',month:'long',year:'numeric'}).formatToParts(now).map(x=>[x.type,x.value]));
+  document.getElementById('date').innerHTML=`<span class="dlong">${dq.weekday} ${dq.day} ${dq.month} ${dq.year}</span><span class="dshort">${dq.weekday.slice(0,3)} ${dq.day} ${dq.month.slice(0,3)} ${dq.year}</span>`;
+  ex=[];for(let k=-1;k<=2;k++){(DATA[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);ex.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
+  ex.sort((a,b)=>a.t-b.t);ex.forEach((e,i)=>{const n=ex[i+1]||ex[i-1];e.hw=n?e.y>n.y:true});
+  wt=WIND.t.map(s=>{const [d,h]=s.split('T');return start+dayIdx(d)*864e5+(+h.slice(0,2))*H1});
+  render()}
+setInterval(tick,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+{const bx=document.getElementById('discBox'),bt=document.getElementById('discBtn'),tg=o=>{bx.classList.toggle('open',o);bt.setAttribute('aria-expanded',o)};bt.onclick=()=>tg(!bx.classList.contains('open'));document.getElementById('discClose').onclick=()=>tg(false)}
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Llandudno tide times
+
+Tides, wind (knots and mph), estimated sea state and moon for Llandudno, served by GitHub Pages.
+
+**Not for navigation or any sea-going decision. Use RNLI-approved tools.**
+
+- `index.html` – the page. It loads its data from `data/`.
+- `data/tides.json` – Admiralty EasyTide predictions for Llandudno (0471), Liverpool Gladstone Dock (0451) and Conwy (0471A). Refreshed daily at about 03:07 UTC by `.github/workflows/refresh-tides.yml`.
+- `data/wind.json` – MET Norway Locationforecast (CC BY 4.0) wind and air temperature, plus the previous 24 hours. Refreshed every 3 hours by `.github/workflows/refresh-wind.yml`.
+- `.github/workflows/aprs-test.yml` – a one-off, run-by-hand test that listens for the Llandudno RNLI Davis station (CWOP FW4340) on APRS-IS. It writes nothing.
+
+The refresh scripts only ever change the files in `data/`. To run one now: Actions tab → pick the workflow → Run workflow.

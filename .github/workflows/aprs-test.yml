@@ -1,0 +1,17 @@
+name: Test lifeboat Davis feed (APRS-IS)
+# One-off reachability test for CWOP FW4340 (Llandudno RNLI Davis). Run by hand only; writes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'Seconds to listen per server'
+        default: '900'
+permissions:
+  contents: read
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/aprs_test.py "${{ inputs.seconds }}"
