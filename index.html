@@ -31,6 +31,10 @@ input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-ra
 .arrow{display:inline-block;font-size:1.1em;line-height:1}tr.nowrow td{background:#1d4a68;font-weight:600}.big{font-size:1.8rem}
 .gh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px}.gh h2{margin:0}.cw{font-size:.9rem;line-height:1.3}
 .lesbtn{background:#ffa94d;color:#04202e;margin:0;padding:6px 12px}.lrow span{color:var(--mut);font-size:.8rem;display:block}.lrow b{font-size:1.3rem;display:block}.lrow small{color:var(--mut)}.hc.lwarn{outline:2px solid #f0a020}.hc.lwarn .lrow b{color:#ffd27a}.lhead{margin-bottom:6px}.lmsg{color:#ffd27a;border:2px solid #f0a020;border-radius:8px;padding:6px 10px;margin:6px 0}tr.lnear td{background:rgba(240,160,32,.25);font-weight:600}button:disabled{opacity:.4;cursor:default}tr.lest td{background:rgba(180,120,255,.35);font-weight:700;color:#fff}tr.lest small{color:#e3cfff;font-weight:600}.lmsg.lestm{border-color:#b478ff;color:#e3cfff}.lst{padding:8px 10px;border-radius:8px;margin:6px 0;font-size:1.1rem}.lst.ok{background:rgba(127,214,168,.2);color:#7fd6a8}.lst.wait{background:rgba(255,209,102,.18);color:#ffd166}.lst.bad{background:rgba(255,82,82,.2);color:#ff8a8a}.lst.warn{background:rgba(240,160,32,.2);color:#ffd27a}tr.lcur td{border-top:3px solid var(--acc);border-bottom:3px solid var(--acc)}tr.lcur:not(.lest):not(.lnear) td{background:#1d4a68}details.card summary{cursor:pointer}tr.lsheet td{color:var(--mut);font-size:.85rem}.lwarnbox{margin-top:10px;padding:10px;border:2px solid #ff6b6b;border-radius:8px;background:#2b1117;color:#ffd6d6}
+.moonlnk{justify-self:end;text-align:right;color:var(--ink);text-decoration:none;font-size:.85rem;line-height:1.2;background:#0d2a3f;border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}.moonlnk:hover{border-color:var(--acc)}.moonlnk .mg{font-size:1.3rem;vertical-align:-3px}.moonlnk small{display:block;color:var(--mut);font-size:.72rem}
+#glance .tile{text-align:center;display:flex;flex-direction:column;justify-content:center}
+.tile.davis{border:2px solid #7fd6a8;cursor:pointer;position:relative;text-decoration:none;color:inherit;display:block}.tile.davis:hover{background:#123a52}.tile.davis.stale{border-color:#f0a020}.live{display:inline-block;background:#7fd6a8;color:#04202e;font-size:.65rem;font-weight:800;border-radius:4px;padding:1px 5px;letter-spacing:.04em;vertical-align:1px}.live.off{background:#f0a020}.tile.davis .spark{margin-top:4px}.tile.davis span.live{display:inline-block;color:#04202e;font-size:.62rem}.dstale{color:#ffd27a!important;font-weight:600}.dwarn{margin-bottom:14px;padding:10px 12px;border:2px solid #f0a020;border-radius:8px;background:rgba(240,160,32,.15);color:#ffd27a}
+@media(max-width:480px){.dtimes{font-size:.66rem!important}.dtimes .dlat{display:none!important}.moonlnk{font-size:.75rem;padding:3px 6px}.moonlnk small{font-size:.65rem}}
 </style>
 </head>
 <body>
@@ -42,7 +46,7 @@ input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-ra
 <p>Predictions and forecasts may differ from actual conditions, and the data shown may not be the latest.</p>
 <button id="discClose">Close</button></div></div>
 <h1>🌊 Llandudno</h1>
-<div class="drow"><div class="sub" id="date"></div><div class="temp" id="temp"></div><div></div></div>
+<div class="drow"><div class="sub" id="date"></div><div class="temp" id="temp"></div><a class="moonlnk" id="moonlnk" href="#" title="Open the Moon tab"></a></div>
 <div class="note" id="upd" style="margin:-8px 0 10px"></div>
 <div class="mtabs" id="mtabs"><button data-tab="glance">At a glance</button><button data-tab="tides">Tides</button><button data-tab="wind">Wind</button><button data-tab="moon">Moon</button></div>
 <div class="tabs" id="vtabs"><button id="b12">Next 12 hours</button><button id="bday">Full day</button></div>
@@ -51,6 +55,7 @@ input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-ra
 <div id="wind" class="sec"></div>
 <div id="moon" class="sec"></div>
 <div id="les" class="sec"></div>
+<div id="davis" class="sec"></div>
 <div class="note" id="srcnote" style="margin:6px 0 16px"></div>
 <p class="note">Heights in metres, wind in knots and mph, times UK local. For information only: not for navigation or safety.</p>
 <script>
@@ -58,8 +63,8 @@ input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-ra
 // refreshed by GitHub Actions (.github/workflows). Load them, then run the page script below.
 (function(){
   const get=f=>fetch('data/'+f+'?v='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).catch(()=>null);
-  Promise.all([get('tides.json'),get('wind.json')]).then(([t,w])=>{
-    window.TIDES=t||{};window.WINDDATA=w||{};
+  Promise.all([get('tides.json'),get('wind.json'),get('davis.json')]).then(([t,w,d])=>{
+    window.TIDES=t||{};window.WINDDATA=w||{};window.DAVISDATA=d;
     const s=document.createElement('script');s.textContent=document.getElementById('app').textContent;document.body.appendChild(s)});
 })();
 </script>
@@ -254,6 +259,37 @@ function windChart(id,from,to,tick){
   const wn=windAt(now);svg+=nowMark(c,from,to,wn?Math.round(wn.s)+' kn':null);
   svg+=`<text x="${c.m.l+8}" y="${c.m.t+8}" fill="#4cc3e8" font-size="12" font-weight="700">— speed</text><text x="${c.m.l+80}" y="${c.m.t+8}" fill="#ffd166" font-size="12" font-weight="700">- - gusts · chart in knots</text>`;
   c.el.setAttribute('viewBox',`0 0 ${c.W} ${c.H}`);c.el.innerHTML=svg}
+// ---- Davis weather station at the lifeboat station (CWOP FW4340 / Weather Underground ILLANDUD5), live.
+// data/davis.json is a rolling 2-hour log written by the 'Davis lifeboat wind' GitHub Action, which listens on APRS-IS.
+// readings: [time UTC, direction from (deg), speed (mph), gust (mph)]. Only real readings are drawn: nothing is filled in.
+let DAVIS=((typeof DAVISDATA!=='undefined'&&DAVISDATA&&DAVISDATA.readings)||[]).filter(r=>r&&r[2]!=null).map(r=>({t:Date.parse(r[0]),d:r[1],s:r[2],g:r[3]!=null?r[3]:r[2]})).sort((a,b)=>a.t-b.t);
+const DAVIS_LOADED=typeof DAVISDATA!=='undefined'&&!!DAVISDATA,DAVIS_STALE_MIN=30;
+const ampm=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'numeric',minute:'2-digit',hour12:true}).format(ms).replace(/\s?([ap])\.?m\.?/i,(x,a)=>' '+a.toUpperCase()+'M');
+const kn=m=>Math.round(m/1.15078);
+const dAgo=ms=>{const m=Math.max(0,Math.round((now-ms)/6e4));return m<60?m+' min ago':Math.floor(m/60)+' h '+(m%60)+' min ago'};
+const dStale=()=>!DAVIS.length||now-DAVIS[DAVIS.length-1].t>DAVIS_STALE_MIN*6e4;
+// scale follows the recent range, at least 15 mph from bottom to top
+function dScale(a){const lo=Math.min(...a),hi=Math.max(...a),half=Math.max(7.5,(hi-lo)/2)*1.12,mn=Math.max(0,(lo+hi)/2-half);return[mn,mn+2*half]}
+function spark(P,W,H){const [mn,mx]=dScale(P.flatMap(q=>[q.s,q.g])),t0=P[0].t,t1=P[P.length-1].t,x=t=>t1>t0?(t-t0)/(t1-t0)*(W-6)+3:W-3,y=v=>H-3-(v-mn)/(mx-mn)*(H-6),pth=k=>P.map((q,i)=>(i?'L':'M')+x(q.t).toFixed(1)+','+y(q[k]).toFixed(1)).join(''),L=P[P.length-1];
+ return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">${P.length>1?`<path d="${pth('g')}" fill="none" stroke="#ffd166" stroke-width="1.5" stroke-dasharray="3 2"/><path d="${pth('s')}" fill="none" stroke="#4cc3e8" stroke-width="2"/>`:`<circle cx="${x(L.t)}" cy="${y(L.g)}" r="2.5" fill="#ffd166"/>`}<circle cx="${x(L.t)}" cy="${y(L.s)}" r="2.5" fill="#4cc3e8"/></svg>`}
+function davisTile(){const head=st=>`<span style="text-align:center;margin-bottom:4px"><span style="display:block;color:var(--ink);font-weight:600;font-size:.85rem">Davis Weather Station <span style="display:inline;white-space:nowrap"><span style="display:inline;color:${st?'#ffd27a':'#7fd6a8'};font-weight:800">${st?'Not updating':'Live'}</span>&nbsp;<span style="display:inline;color:var(--acc);font-weight:800">›</span></span></span></span>`;
+ if(!DAVIS.length)return `<a class="tile davis stale" href="#" id="davisTile" title="Open the Davis weather station history" style="display:flex;flex-direction:column;text-align:center">${head(true)}<b>–</b><small class="dstale">${DAVIS_LOADED?'No reading received yet. The station is checked every 15 minutes.':'Could not load the station readings. Try refreshing the page.'}</small></a>`;
+ const L=DAVIS[DAVIS.length-1],st=dStale(),P=DAVIS.filter(q=>q.t>=L.t-2*H1);
+ return `<a class="tile davis${st?' stale':''}" href="#" id="davisTile" title="Open the Davis weather station history" style="display:flex;flex-direction:column;text-align:center">${head(st)}<b>${L.d!=null?arrow(L.d)+' ':''}${kn(L.s)} kn · ${L.s} mph</b><small>${L.d!=null?compass(L.d)+' '+L.d+'° · ':''}gusts ${kn(L.g)} kn · ${L.g} mph</small>${st?`<small class="dstale">Last reading ${ampm(L.t)}, ${dAgo(L.t)}</small>`:''}<div style="padding-top:14px"><small style="display:block;font-size:.72rem"><span style="display:inline;color:#4cc3e8;font-weight:700">— wind speed</span> <span style="display:inline;color:#ffd166;font-weight:700">- - gust</span></small>${spark(P,200,56)}<small style="display:flex;justify-content:${P.length>1?'space-between':'flex-end'};gap:4px;font-size:.72rem;white-space:nowrap" class="dtimes">${P.length>1?`<span style="display:inline">${ampm(P[0].t)}</span>`:''}<span style="display:inline;color:var(--ink);font-weight:600"><span class="dlat" style="display:inline">Latest </span>${ampm(L.t)}</span></small></div></a>`}
+function renderDavis(){const el=document.getElementById('davis'),back=`<div class="row" style="margin-bottom:10px"><button id="davisBack">‹ Back</button></div>`,intro=`<div class="card"><h2>Davis Weather Station <span class="live${dStale()?' off':''}">${dStale()?'NOT UPDATING':'LIVE LOCAL READINGS'}</span></h2><div class="note" style="color:var(--ink)">Wind measured by the Davis anemometer at the Llandudno lifeboat station (CWOP FW4340 / Weather Underground ILLANDUD5). These are actual local readings, not a forecast. Times UK local. The page keeps the last 2 hours; it builds up as new readings arrive.</div></div>`;
+ if(!DAVIS.length){el.innerHTML=back+intro+`<div class="dwarn">${DAVIS_LOADED?'No reading has been received yet. The station is checked every 15 minutes.':'Could not load the station readings. Try refreshing the page.'}</div>`;document.getElementById('davisBack').onclick=()=>{tab='glance';render();scrollTo(0,0)};return}
+ const L=DAVIS[DAVIS.length-1],P=DAVIS.filter(q=>q.t>=L.t-2*H1),n=P.length,W=Math.max(300,(el.clientWidth||800)-28),H=240,m={l:34,r:14,t:24,b:28},[mn0,mx0]=dScale(P.flatMap(q=>[q.s,q.g])),step=mx0-mn0>30?10:5,mn=Math.floor(mn0/step)*step,mx=Math.ceil(mx0/step)*step,
+  t0=P[0].t,t1=L.t,xs=t=>t1>t0?m.l+(t-t0)/(t1-t0)*(W-m.l-m.r):W-m.r-6,ys=v=>H-m.b-(v-mn)/(mx-mn)*(H-m.t-m.b);let g='';
+ for(let v=mn;v<=mx+1e-9;v+=step)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="#24506d"/><text x="${m.l-6}" y="${ys(v)+4}" fill="#cfe3ee" font-size="12" font-weight="600" text-anchor="end">${v}</text>`;
+ g+=(n>1?`<text x="${m.l}" y="${H-8}" fill="#cfe3ee" font-size="12" font-weight="600" text-anchor="start">${ampm(t0)}</text>`:'')+`<text x="${W-m.r}" y="${H-8}" fill="#cfe3ee" font-size="12" font-weight="600" text-anchor="end">${ampm(t1)}</text>`;
+ const pth=k=>P.map((q,i)=>(i?'L':'M')+xs(q.t).toFixed(1)+','+ys(q[k]).toFixed(1)).join('');
+ g+=(n>1?`<path d="${pth('g')}" fill="none" stroke="#ffd166" stroke-width="2.5" stroke-dasharray="6 4"/><path d="${pth('s')}" fill="none" stroke="#4cc3e8" stroke-width="3"/>`:'')+P.map(q=>`<circle cx="${xs(q.t)}" cy="${ys(q.g)}" r="2.5" fill="#ffd166"/><circle cx="${xs(q.t)}" cy="${ys(q.s)}" r="3" fill="#4cc3e8"/>`).join('')+`<text x="${m.l+8}" y="${m.t-6}" fill="#4cc3e8" font-size="12" font-weight="700">— wind speed</text><text x="${m.l+110}" y="${m.t-6}" fill="#ffd166" font-size="12" font-weight="700">- - gust · mph</text>`;
+ const rows=P.map((q,i)=>`<tr class="${i===n-1?'nowrow':''}"><td>${fmt0(q.t)}${i===n-1?' · latest':''}</td><td>${kn(q.s)} / ${q.s}</td><td>${kn(q.g)} / ${q.g}</td><td>${q.d!=null?arrow(q.d)+' '+compass(q.d)+' '+q.d+'°':'–'}</td></tr>`).reverse().join('');
+ el.innerHTML=back+intro+(dStale()?`<div class="dwarn">⚠ No new reading for ${dAgo(L.t).replace(' ago','')}. The last reading was at ${ampm(L.t)}. The station or its feed may be down; treat these figures with caution.</div>`:'')+
+ `<div class="card"><h2>${n>1?(t1-t0>=H1*1.9?'Last 2 hours':((m=>m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min')(Math.round((t1-t0)/6e4)))+' of readings'):'Latest reading'}</h2><svg viewBox="0 0 ${W} ${H}">${g}</svg>${n<2?'<div class="note">Only one reading so far. The graph fills in as readings arrive, up to the last 2 hours.</div>':''}</div>
+ <div class="card"><h2>Readings</h2><div class="tblwrap"><table><tr><th>Time</th><th>Speed (kn / mph)</th><th>Gust (kn / mph)</th><th>From</th></tr>${rows}</table></div><div class="note">Newest first. Gust is the station's highest gust in the few minutes before each reading.</div></div>`;
+ document.getElementById('davisBack').onclick=()=>{tab='glance';render();scrollTo(0,0)}}
+function moonLink(){const a=ageAt(now),[g,n]=phaseName(a),el=document.getElementById('moonlnk');el.innerHTML=`<span class="mg">${g}</span> ${n}<small>${Math.round(illum(a)*100)}% lit · ${springState(now)} ›</small>`}
 // ---- views
 let tab='glance',mode='12';
 const winOf=m=>m==='12'?[Math.floor((now-start)/H1)*H1+start-H1,Math.floor((now-start)/H1)*H1+start+11*H1]:[start,end];
@@ -290,9 +326,10 @@ function renderGlance(){
   const nxt=ex.find(e=>e.t>now),to=nxt?nxt.t:from+4*H1,gTo=from+12*H1;
   let h=`<div class="card"><div class="grid">
    <div class="tile"><span>Tide now</span><b>${tn?tn.y.toFixed(1)+' m':'–'}</b><small>${tn?(tn.rate>0?'Rising ':'Falling ')+Math.abs(tn.rate).toFixed(1)+' m/h':''}${nxt?' · '+(nxt.hw?'HW ':'LW ')+fmt0(nxt.t)+' ('+nxt.y.toFixed(1)+' m)':''}</small></div>
-   <div class="tile"><span>Wind now</span><b>${wn?arrow(wn.d)+' '+Math.round(wn.s)+' kn · '+mph(wn.s)+' mph':'–'}</b><small>${wn?compass(wn.d)+' · gusts '+Math.round(wn.g)+' kn · '+mph(wn.g)+' mph':'Not loaded yet'}</small></div>
+   ${davisTile()}
+   <div class="tile"><span>Forecast wind (MET Norway)</span><b>${wn?arrow(wn.d)+' '+Math.round(wn.s)+' kn · '+mph(wn.s)+' mph':'–'}</b><small>${wn?compass(wn.d)+' · gusts '+Math.round(wn.g)+' kn · '+mph(wn.g)+' mph':'Not loaded yet'}</small></div>
    <div class="tile"><span>Sea state now (estimate)</span><b>${wn?seaAt(wn,now).t:'–'}</b><small>${wn?'About '+seaAt(wn,now).hs+' m wind-sea · Beaufort force '+seaAt(wn,now).bf+(seaAt(wn,now).left?' · mostly leftover sea from earlier onshore wind':''):'Needs wind data'}</small></div>
-   <div class="tile"><span>Moon</span><b>${mg} ${mn}</b><small>${Math.round(illum(a)*100)}% lit · ${springState(now)}</small></div></div></div>
+</div></div>
    <div class="card"><div class="gh" style="margin-bottom:8px"><h2>Llandudno tide</h2><!-- Link to Les's Conwy tides hidden 20 Dec 2026 at Geoff's request. To restore, put back: <button class="lesbtn" onclick="lesUser=false;tab='les';render();scrollTo(0,0)">Les's Conwy tides ›</button> --></div><svg id="chart-g"></svg></div>`;
   let rows='',cards='';const prv=[...ex].reverse().find(e=>e.t<=now),pts=[],hEnd=from+6*H1;
   if(prv&&nxt){const i0=ex.indexOf(prv);for(let i=i0;i<ex.length-1&&ex[i].t<=hEnd+8*H1;i++){const a=ex[i],b=ex[i+1],dur=b.t-a.t,rg=b.y-a.y;for(let k=i===i0?0:1;k<=6;k++)pts.push({t:a.t+dur*k/6,ev:k===0?a:k===6?b:null,k,y:{y:a.y+rg*CUM[k]/12,rate:k?rg*((CUM[k]-CUM[k-1])/12)/(dur/6/H1):0}})}}
@@ -302,7 +339,7 @@ function renderGlance(){
    cards+=`<div class="hc${cur?' cur':''}"><div class="hct">${fmt0(t)}${t>=end?' (+1d)':''}${lab?' · '+lab:''}${cur?' · now':''}</div><div class="hcg"><div><span>Tide</span><b>${y?y.y.toFixed(1)+' m':'–'}</b><small class="${ev?(ev.hw?'up':'dn'):y&&y.rate>0?'up':'dn'}">${ev?'':y?(y.rate>0?'↑ rising ':'↓ falling ')+Math.abs(y.rate).toFixed(1)+' m/h':''}</small></div><div><span>Wind</span><b>${w?Math.round(w.s)+' kn · '+mph(w.s)+' mph':'–'}</b><small>${w?'gusts '+Math.round(w.g)+' / '+mph(w.g)+'<br>from '+arrow(w.d)+' '+compass(w.d):''}</small></div><div><span>Sea (est.)</span><b>${w?seaAt(w,t).t:'–'}</b><small>${w?'about '+seaAt(w,t).hs+' m':''}</small></div></div></div>`;
    rows+=`<tr class="${cur?'nowrow':''}"><td>${fmt0(t)}${t>=end?' (+1d)':''}</td><td>${ev?'<b class="'+(ev.hw?'up':'dn')+'">'+lab+'</b>':lab}</td><td>${y?y.y.toFixed(1):'–'}</td><td class="${ev?(ev.hw?'up':'dn'):y&&y.rate>0?'up':'dn'}">${ev?'':y?(y.rate>0?'+':'−')+Math.abs(y.rate).toFixed(1):'–'}</td><td>${w?both(w.s):'–'}</td><td>${w?both(w.g):'–'}</td><td>${w?arrow(w.d)+' '+compass(w.d):'–'}</td><td>${w?seaAt(w,t).hs+' m<br><small>'+seaAt(w,t).t+'</small>':'–'}</td></tr>`}
   h+=`<div class="card gc">${cards}<div class="note">From the sixth we are in now (highlighted) for at least six hours from the start of the current hour, carried on to the next high or low water after that, one row per sixth. Each tide's sixths use the rule of twelfths calculated from the high or low water before it, so earlier rows are hidden but still used.</div></div><div class="card gt"><div class="tblwrap"><table><tr><th>Time</th><th>Stage</th><th>Tide (m)</th><th>Rise/fall in this sixth (m/h)</th><th>Wind (kn / mph)</th><th>Gust (kn / mph)</th><th>From</th><th>Sea (est.)</th></tr>${rows}</table></div><div class="note">From the sixth we are in now (highlighted) for at least six hours from the start of the current hour, carried on to the next high or low water after that, one row per sixth. Each tide's sixths use the rule of twelfths calculated from the high or low water before it, so earlier rows are hidden but still used.</div></div>`;
-  document.getElementById('glance').innerHTML=h;tideChart('chart-g',now,(a=>a.length?a[Math.min(7,a.length-1)].t:gTo)(pts.filter(q=>q.t>now)),1,pts.filter(q=>!q.ev).map(q=>q.t))}
+  document.getElementById('glance').innerHTML=h;document.getElementById('davisTile').onclick=e=>{e.preventDefault();tab='davis';render();scrollTo(0,0)};tideChart('chart-g',now,(a=>a.length?a[Math.min(7,a.length-1)].t:gTo)(pts.filter(q=>q.t>now)),1,pts.filter(q=>!q.ev).map(q=>q.t))}
 const ago=iso=>{if(!iso)return null;const m=Math.max(0,Math.round((now-new Date(iso))/6e4));return m<60?m+' min ago':m<2880?Math.floor(m/60)+' h '+(m%60)+' min ago':Math.floor(m/1440)+' days ago'};
 const ageMin=iso=>iso?(now-new Date(iso))/6e4:null;
 function updLine(){return `Page updated ${fmt0(now)}`}
@@ -313,15 +350,16 @@ function srcNote(t){
   const wind=`<b>Wind:</b> forecast for Llandudno (wind at 10 m, air temperature at 2 m) from the <a href="https://api.met.no/" style="color:var(--acc)">Norwegian Meteorological Institute (MET Norway)</a> Locationforecast, data licensed under CC BY 4.0. MET Norway does not give gusts for this location, so gusts are estimated as 1.6 times the mean wind speed and are only a rough guide. The last 24 hours of earlier forecasts are kept so the sea-state estimate can allow for leftover sea. Wind chill is calculated in this page from the air temperature and wind speed using the standard JAG/TI formula, also used by the Met Office, Environment Canada and the US National Weather Service, and only when it is 10°C or below and the wind is above 4.8 km/h. It is an index of how cold exposed skin feels and ignores humidity, sun, spray and wet clothing. Stored with this page and checked every 3 hours (20 minutes past 00, 03, 06 … UTC). Last downloaded: ${wt.length?stamp(WIND_UPDATED):'not yet'}${wt.length?'; covers '+stamp(new Date(wt[0]).toISOString())+' to '+stamp(new Date(wt[wt.length-1]).toISOString()):''}.`;
   const moon=`<b>Moon and spring/neap:</b> calculated in this page from the date and time using the mean lunar cycle (29.53 days), so always current when you open it and nothing is downloaded. Spring and neap timing assumes tides peak about 1.5 days after new and full moon, so it is approximate.`;
   const sea=`<b>Sea state (estimate):</b> calculated in this page from the forecast wind speed and direction with a simple fetch-limited wave formula, using assumed open-water distances for 16 wind directions, blended smoothly between them. Llandudno bay is treated as sheltered by land from ESE round to W (Little Orme, the mainland and the Great Orme: 2 to 15 km), and open from about WNW through N to ENE across the Irish Sea and Liverpool Bay (WNW 30 km, NW 200 km towards Ireland, NNW 100 km to the Isle of Man, N 130 km, NNE 100, NE 75, ENE 50). Sea raised by earlier onshore wind is carried forward for up to 12 hours, fading by about two thirds every 6 hours, so the bay does not show as calm the moment the wind drops or goes offshore. It still ignores swell from distant storms, tidal streams, wind against tide, shallow water near the beach and how long the wind has been blowing. Conditions off the Great Orme and outside the bay can be much rougher than inside it. Real conditions can be much rougher or calmer. Sea-state terms follow the Douglas scale by wave height; force is Beaufort from wind speed.`;
-  if(t==='les')return lesSrc();
+  if(t==='les')return lesSrc();if(t==='davis')return `<b>Davis weather station:</b> the lifeboat station's own Davis anemometer, shared publicly through the Citizen Weather Observer Program (CWOP, station FW4340) on the APRS-IS network, and on Weather Underground as ILLANDUD5. A GitHub job listens to the open APRS-IS feed (read only, no key) for about 13 minutes in every 15 and stores the readings; the page shows the last 2 hours. Wind is reported in whole mph; knots are converted here. GitHub can start the job late, so a reading can take up to about 15 to 30 minutes to appear.`;
   return t==='tides'?tide:t==='wind'?wind:t==='moon'?moon:[tide,wind,sea,moon].join('<br><br>')}
 function render(){
   document.querySelectorAll('.sec').forEach(s=>s.style.display=s.id===tab?'':'none');
   document.querySelectorAll('#mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  document.getElementById('vtabs').style.display=tab==='glance'||tab==='les'?'none':'';
+  document.getElementById('vtabs').style.display=tab==='glance'||tab==='les'||tab==='davis'?'none':'';
   document.getElementById('b12').classList.toggle('on',mode==='12');document.getElementById('bday').classList.toggle('on',mode!=='12');
-  ({glance:renderGlance,tides:renderTides,wind:renderWind,moon:renderMoon,les:renderLes})[tab]();
+  ({glance:renderGlance,tides:renderTides,wind:renderWind,moon:renderMoon,les:renderLes,davis:renderDavis})[tab]();moonLink();
   document.getElementById('srcnote').innerHTML=srcNote(tab);document.getElementById('upd').innerHTML=updLine();try{let sb=document.getElementById('stale');if(!sb){sb=document.createElement('div');sb.id='stale';sb.setAttribute('role','alert');sb.style.cssText='display:none;margin:8px 0;padding:8px 12px;border:2px solid #f0a020;border-radius:8px;background:rgba(240,160,32,.15);color:#ffd27a;font-size:14px;text-align:center';document.getElementById('mtabs').insertAdjacentElement('afterend',sb)}const ageH=(now-Date.parse(WIND_UPDATED))/36e5;if((tab==='glance'||tab==='wind')&&ageH>9){sb.style.display='block';sb.textContent='⚠ Wind, temperature and sea-state figures are out of date: the wind forecast was last downloaded about '+Math.round(ageH)+' hours ago. Treat them with caution.'}else if((tab==='glance'||tab==='wind')&&!WIND_UPDATED){sb.style.display='block';sb.textContent='⚠ The wind forecast could not be loaded. Try refreshing the page.'}else sb.style.display='none'}catch(e){}{const wn=windAt(now),el=document.getElementById('temp');if(wn&&wn.c!==null){const t=wn.c,v=wn.s*1.852,wc=(t<=10&&v>=4.8)?13.12+0.6215*t-11.37*Math.pow(v,0.16)+0.3965*t*Math.pow(v,0.16):null;el.innerHTML=Math.round(t)+'°C<small>air now</small><small>'+(wc!==null?'wind chill '+Math.round(wc)+'°C':(t>10?'no wind chill<br>above 10°C':'light wind:<br>no wind chill'))+'</small>'}else el.innerHTML=''}}
+document.getElementById('moonlnk').onclick=e=>{e.preventDefault();tab='moon';render();scrollTo(0,0)};
 document.getElementById('mtabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
 document.getElementById('b12').onclick=()=>{mode='12';render()};
 document.getElementById('bday').onclick=()=>{mode='day';render()};
@@ -338,6 +376,8 @@ function tick(){
   wt=WIND.t.map(s=>{const [d,h]=s.split('T');return start+dayIdx(d)*864e5+(+h.slice(0,2))*H1});
   render()}
 setInterval(tick,60000);
+// fetch new Davis readings every 5 minutes while the page is open
+setInterval(()=>fetch('data/davis.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.readings){DAVISDATA=d;DAVIS=d.readings.filter(r=>r&&r[2]!=null).map(r=>({t:Date.parse(r[0]),d:r[1],s:r[2],g:r[3]!=null?r[3]:r[2]})).sort((a,b)=>a.t-b.t);render()}}).catch(()=>{}),300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 {const bx=document.getElementById('discBox'),bt=document.getElementById('discBtn'),tg=o=>{bx.classList.toggle('open',o);bt.setAttribute('aria-expanded',o)};bt.onclick=()=>tg(!bx.classList.contains('open'));document.getElementById('discClose').onclick=()=>tg(false)}
 

@@ -1,0 +1,29 @@
+name: Davis lifeboat wind
+# Listens on APRS-IS for the Llandudno RNLI Davis (CWOP FW4340) and keeps data/davis.json
+# (rolling 2-hour log). Each run listens for about 13 minutes, so the 15-minute schedule
+# covers almost all the time. GitHub can start scheduled runs late or skip one when busy.
+on:
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: davis
+  cancel-in-progress: false
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/davis_listen.py 780
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/davis.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Davis readings"
+          for i in 1 2 3 4; do git pull --rebase && git push && exit 0; sleep 10; done
+          exit 1
