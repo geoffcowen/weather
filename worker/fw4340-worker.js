@@ -13,6 +13,7 @@
 //  - KV namespace binding DAVIS_KV: a KV store that holds the shared Davis history.
 //  - Cron Triggers: "7 3 * * *" (tides) and "20 */3 * * *" (wind).
 //  - Secret SHOOT_GH_TOKEN and Cron Trigger "0,10,25 6,7,11,12,17,18 * * *" for Shoot Weather.
+//  - Secret SHOOT_TEST_KEY: the password for the private "send a test alert" address (see shootTest below).
 // None of the keys are in this repository or the web page. Each part simply switches off if its setting is missing.
 //
 // Kept within the aprs.fi API terms (https://aprs.fi/page/api):
@@ -171,13 +172,66 @@ function shootGhHeaders(env) {
   };
 }
 
+// Returns ntfy's HTTP status (200 = accepted), or null if no topic is set.
 async function shootAlert(env, title, message, holdUntil) {
-  if (!env.SHOOT_NTFY_TOPIC) { console.log("Shoot Weather: no SHOOT_NTFY_TOPIC set; alert not sent: " + message); return; }
+  if (!env.SHOOT_NTFY_TOPIC) { console.log("Shoot Weather: no SHOOT_NTFY_TOPIC set; alert not sent: " + message); return null; }
   const headers = { Title: title, Priority: "high", Tags: "warning", Click: SHOOT_PAGE };
   // ntfy keeps the message and delivers it at this time; it refuses delays under 10 seconds, so send at once if that close
   if (holdUntil && holdUntil.getTime() - Date.now() > 60e3) headers.At = String(Math.floor(holdUntil.getTime() / 1000));
   const res = await fetch(`https://ntfy.sh/${env.SHOOT_NTFY_TOPIC}`, { method: "POST", body: message, headers });
   console.log(`Shoot Weather: alert "${title}" ${headers.At ? "for 08:00 UK " : ""}sent to ntfy, HTTP ${res.status}`);
+  return res.status;
+}
+
+// Private test address: https://<this Worker>/shoot-test?key=<SHOOT_TEST_KEY>
+// Sends a test alert the same way as the real ones and shows whether ntfy accepted it. Without the right password, or
+// with no SHOOT_TEST_KEY set, nothing is sent. The page and the log never include the password or the topic name.
+const SHOOT_TEST_PATH = "/shoot-test";
+
+async function shootTest(req, url, env) {
+  if (req.method !== "GET") return shootTestPage(405, "Not sent", "Open this address in a browser to send a test alert.");
+  // browsers may load a bookmarked address ahead of time; only a real visit should send an alert
+  if (/prefetch|prerender|preview/i.test(req.headers.get("Sec-Purpose") || req.headers.get("Purpose") || "")) {
+    return shootTestPage(503, "Not sent", "Reload this page to send a test alert.");
+  }
+  const secret = (env.SHOOT_TEST_KEY || "").trim();
+  if (!secret) console.log("Shoot Weather test: no SHOOT_TEST_KEY set; nothing sent");
+  if (!secret || !(await shootSameText(url.searchParams.get("key") || "", secret))) {
+    return shootTestPage(403, "Refused", "No test alert was sent.");
+  }
+
+  let status;
+  try {
+    status = await shootAlert(env, "Shoot Weather test alert", "This is a test sent from Cloudflare. Real Shoot Weather alerts arrive the same way.");
+  } catch (e) {
+    console.log("Shoot Weather test: ntfy could not be reached"); // the error text could contain the topic, so leave it out
+    return shootTestPage(502, "Not sent", "Cloudflare could not reach ntfy. Try again in a few minutes.");
+  }
+  if (status === null) return shootTestPage(500, "Not sent", "The SHOOT_NTFY_TOPIC secret is not set in Cloudflare, so real alerts would not be sent either.");
+  if (status !== 200) {
+    return shootTestPage(502, "Not accepted", `ntfy answered with error ${status}. ` +
+      (status === 429 ? "It is limiting how many messages it takes; try again later." : "Check the SHOOT_NTFY_TOPIC secret in Cloudflare."));
+  }
+  return shootTestPage(200, "Test alert sent", "ntfy accepted it. It should reach your phone within a minute. " +
+    "If it does not, check that the ntfy app is subscribed to the same topic as Cloudflare and that its notifications are allowed.");
+}
+
+// Compares fixed-length hashes without stopping at the first difference, so the time taken gives nothing away.
+async function shootSameText(a, b) {
+  const [x, y] = (await Promise.all([a, b].map(t => crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))))).map(h => new Uint8Array(h));
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+function shootTestPage(status, heading, text) {
+  const time = new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London" });
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+    `<title>${heading}</title><body style="font:18px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">` +
+    `<h1>${heading}</h1><p>${text}</p><p>${time} UK time</p></body></html>`, {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" },
+  });
 }
 
 function shootUkTime(d) {
@@ -189,6 +243,8 @@ function shootUkTime(d) {
 
 export default {
   async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (url.pathname === SHOOT_TEST_PATH) return shootTest(req, url, env);
     const cors = { 'Access-Control-Allow-Origin': ALLOW, 'Vary': 'Origin' };
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'Access-Control-Allow-Methods': 'GET' } });
     if (!last || Date.now() - last.at > TTL) {
