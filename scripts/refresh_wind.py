@@ -1,52 +1,81 @@
-"""Download the MET Norway Locationforecast for Llandudno and write data/wind.json.
+"""Download the wind forecast for Llandudno and write data/wind.json.
 
-Converts m/s to knots and UTC to UK local time, keeps the hourly part (up to 72 h)
-plus up to 24 past hours from the previous data/wind.json, so the page's
-leftover-sea estimate keeps working. MET Norway gives no gusts here, so gusts are
-estimated as 1.6 x mean speed. Exits 1 (changing nothing) if the download fails.
+Main source: Open-Meteo (knots, real gusts, and its own past hours). If that fails,
+falls back to the MET Norway Locationforecast (m/s converted to knots; it gives no
+gusts here, so gusts are estimated as 1.6 x mean speed, and the past hours are kept
+from the previous data/wind.json). Either way the file holds up to 24 past hours, so
+the page's leftover-sea estimate keeps working, then up to 72 forecast hours, in UK
+local time. "source" records which feed was used. Exits 1 (changing nothing) if both fail.
 """
-import json, sys, time, urllib.request, gzip
+import json, sys, time, urllib.error, urllib.request, gzip
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "wind.json"
-URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=53.33&lon=-3.83"
+OM_URL = ("https://api.open-meteo.com/v1/forecast?latitude=53.325&longitude=-3.83"
+          "&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m"
+          "&wind_speed_unit=kn&timezone=UTC&forecast_days=4&past_days=1")
+MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=53.33&lon=-3.83"
 # MET Norway terms require an identifying User-Agent. Never put a personal name or email here.
 UA = "llandudno-tide-page/1.0 (+https://github.com/geoffcowen/weather)"
 L = ZoneInfo("Europe/London")
 KN = 1.943844
 
 
-def download():
+def download(url):
     last = None
     for attempt in range(3):
+        if attempt:
+            time.sleep(20)
         try:
-            req = urllib.request.Request(URL, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 raw = r.read()
                 if r.headers.get("Content-Encoding") == "gzip":
                     raw = gzip.decompress(raw)
-            d = json.loads(raw)
-            d["properties"]["timeseries"]
-            return d
+            return json.loads(raw)
+        except urllib.error.HTTPError as ex:
+            # The body says why, e.g. which Open-Meteo rate limit was hit (HTTP 429)
+            last = "HTTP %d %s" % (ex.code, ex.read(300).decode("utf-8", "replace"))
         except Exception as ex:
             last = ex
-            time.sleep(20)
+        print(f"attempt {attempt + 1} failed: {last}", file=sys.stderr)
     raise RuntimeError(last)
 
 
-def main():
-    try:
-        d = download()
-    except Exception as ex:
-        print("REFRESH FAILED:", ex, file=sys.stderr)
-        sys.exit(1)
-    ts = d["properties"]["timeseries"]
+def check(rows, hour):
+    """Rows are (UTC time, speed kn, gust kn, direction, temp C). Need the current hour and a day ahead."""
+    ahead = [r for r in rows if r[0] >= hour]
+    if len(ahead) < 24 or ahead[0][0] > hour + timedelta(hours=1):
+        raise ValueError("too few forecast hours: %d" % len(ahead))
+    return rows
+
+
+def open_meteo(hour):
+    d = download(OM_URL)
+    if d["hourly_units"]["wind_speed_10m"] != "kn" or d["hourly_units"]["wind_gusts_10m"] != "kn":
+        raise ValueError("unexpected units: %s" % d["hourly_units"])
+    h = d["hourly"]
+    rows = []
+    for t, s, g, dr, c in zip(h["time"], h["wind_speed_10m"], h["wind_gusts_10m"],
+                              h["wind_direction_10m"], h["temperature_2m"]):
+        t = datetime.fromisoformat(t).replace(tzinfo=timezone.utc)
+        if t < hour - timedelta(hours=24):
+            continue
+        if t >= hour + timedelta(hours=72) or None in (s, g, dr, c):
+            break
+        rows.append((t, round(s, 1), round(max(g, s), 1), round(dr) % 360, round(c, 1)))
+    return check(rows, hour)
+
+
+def met_norway(hour):
+    d = download(MET_URL)
     u = d["properties"]["meta"]["units"]
-    assert u.get("wind_speed") == "m/s", u
-    new, prev, estg = [], None, 0
-    for e in ts:
+    if u.get("wind_speed") != "m/s":
+        raise ValueError("unexpected units: %s" % u)
+    new, prev = [], None
+    for e in d["properties"]["timeseries"]:
         t = datetime.fromisoformat(e["time"].replace("Z", "+00:00"))
         if prev and t - prev > timedelta(hours=1):
             break
@@ -56,17 +85,17 @@ def main():
         x = e["data"]["instant"]["details"]
         s = x["wind_speed"] * KN
         g = x.get("wind_speed_of_gust")
-        if g is None:
-            g = s * 1.6
-            estg += 1
-        else:
-            g = g * KN
+        g = s * 1.6 if g is None else g * KN
         new.append((t, round(s, 1), round(max(g, s), 1), round(x["wind_from_direction"]) % 360, round(x["air_temperature"], 1)))
-    assert len(new) >= 24, "too few hourly entries: %d" % len(new)
+    check(new, hour)
+    return past_hours(new[0][0]) + new
+
+
+def past_hours(first):
+    """Up to 24 hours before `first` from the previous data/wind.json."""
     old = []
     try:
         o = json.loads(OUT.read_text())["wind"]
-        first = new[0][0]
         cut = first - timedelta(hours=24)
         for i, s in enumerate(o["t"]):
             t = datetime.fromisoformat(s).replace(tzinfo=L).astimezone(timezone.utc)
@@ -74,7 +103,21 @@ def main():
                 old.append((t, o["s"][i], o["g"][i], o["d"][i], o["c"][i]))
     except Exception as ex:
         print("no history kept:", ex, file=sys.stderr)
-    rows = old + new
+    return old
+
+
+def main():
+    now = datetime.now(timezone.utc)
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    for source, fetch in (("Open-Meteo", open_meteo), ("MET Norway", met_norway)):
+        try:
+            rows = fetch(hour)
+            break
+        except Exception as ex:
+            print(f"{source} failed: {ex!r}", file=sys.stderr)
+    else:
+        print("REFRESH FAILED: no source available", file=sys.stderr)
+        sys.exit(1)
     W = {
         "t": [r[0].astimezone(L).strftime("%Y-%m-%dT%H:%M") for r in rows],
         "s": [r[1] for r in rows],
@@ -82,9 +125,10 @@ def main():
         "d": [r[3] for r in rows],
         "c": [r[4] for r in rows],
     }
-    out = {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:00Z"), "wind": W}
+    out = {"updated": now.strftime("%Y-%m-%dT%H:%M:00Z"), "source": source, "wind": W}
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
-    print(f"kept {len(old)} past hours, {len(new)} met.no hours, gusts estimated for {estg}; covers {W['t'][0]} to {W['t'][-1]} UK time")
+    past = sum(r[0] < hour for r in rows)
+    print(f"source {source}: {past} past hours, {len(rows) - past} forecast hours; covers {W['t'][0]} to {W['t'][-1]} UK time")
 
 
 if __name__ == "__main__":

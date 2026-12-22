@@ -1,6 +1,6 @@
 name: Refresh wind
 # Timer re-registered by owner.
-# MET Norway wind/temperature forecast into data/wind.json every 3 hours.
+# Open-Meteo wind/temperature forecast (MET Norway if that fails) into data/wind.json every 3 hours.
 on:
   schedule:
     - cron: '20 */3 * * *'   # 00:20, 03:20, 06:20 ... UTC
