@@ -78,11 +78,15 @@ async function startJob(env, file) {
 // checks it at +10 min (retries once) and again at +25 min. Copied from shoot_weather cloudflare/shoot-weather-cron.js.
 // Needs secret SHOOT_GH_TOKEN (shoot_weather only, Actions read and write) and Cron Trigger "0,10,25 6,7,11,12,17,18 * * *".
 // Alerts: failed runs email Geoff through GitHub; an ntfy phone alert is only sent if secret SHOOT_NTFY_TOPIC is set.
+// The phone alert goes out if the update failed, or if the +25 min check itself could not be done (expired token, GitHub
+// unreachable). Alerts raised before 08:00 UK time are handed to ntfy straight away with a delivery time of 08:00, so no
+// 08:00 timer is needed.
 const SHOOT_WEATHER_CRON = "0,10,25 6,7,11,12,17,18 * * *";
 
 const SHOOT_REPO = "geoffcowen/shoot_weather";
 const SHOOT_WORKFLOW = "forecast.yml";
 const SHOOT_UK_HOURS = [7, 12, 18];
+const SHOOT_QUIET_UNTIL = 8; // UK hour before which alerts are held
 const SHOOT_PAGE = "https://geoffcowen.github.io/shoot_weather/";
 
 async function shootWeatherScheduled(controller, env) {
@@ -99,7 +103,19 @@ async function shootWeatherScheduled(controller, env) {
     return;
   }
 
-  const state = await shootCheckSlot(env, slotStart);
+  let state;
+  try {
+    state = await shootCheckSlot(env, slotStart);
+  } catch (e) {
+    console.log(`Shoot Weather ${label} check at +${minute} min could not be done: ${e}`);
+    if (minute < 20) return; // may be a passing fault: the +25 min check decides
+    const why = e.status === 401
+      ? "GitHub rejected the access token, so it has probably expired. Make a new one and update SHOOT_GH_TOKEN in Cloudflare."
+      : e.status ? `GitHub answered with error ${e.status}.` : `GitHub could not be reached (${e.message}).`;
+    await shootAlert(env, `Shoot Weather ${label} check failed`,
+      `Could not check whether the forecast refresh worked. ${why} The page may be showing an old forecast.`, shootHoldUntil(slotStart, hour));
+    return;
+  }
   console.log(`Shoot Weather ${label} check at +${minute} min: ${state}`);
   if (state === "ok") return;
 
@@ -109,7 +125,13 @@ async function shootWeatherScheduled(controller, env) {
   }
   await shootAlert(env, `Shoot Weather ${label} update failed`,
     `The forecast refresh did not succeed (${state}), even after a retry. ` +
-    `The page still shows the previous forecast. Check the Actions tab: https://github.com/${SHOOT_REPO}/actions`);
+    `The page still shows the previous forecast. Check the Actions tab: https://github.com/${SHOOT_REPO}/actions`, shootHoldUntil(slotStart, hour));
+}
+
+// 08:00 UK time as a Date if this slot is earlier than that, otherwise null. The clocks change at 01:00 UTC, before
+// the first slot, so counting whole hours from the slot is right on every day of the year.
+function shootHoldUntil(slotStart, ukHour) {
+  return ukHour < SHOOT_QUIET_UNTIL ? new Date(slotStart.getTime() + (SHOOT_QUIET_UNTIL - ukHour) * 3600e3) : null;
 }
 
 // "ok" | "running" | "failed" | "not started" | "no new forecast"
@@ -134,8 +156,8 @@ async function shootDispatch(env) {
 }
 
 async function shootGh(env, path) {
-  const res = await fetch("https://api.github.com" + path, { headers: shootGhHeaders(env) });
-  if (!res.ok) throw new Error(`GitHub ${path}: HTTP ${res.status}`);
+  const res = await fetch("https://api.github.com" + path, { headers: shootGhHeaders(env), signal: AbortSignal.timeout(20e3) });
+  if (!res.ok) throw Object.assign(new Error(`GitHub ${path}: HTTP ${res.status}`), { status: res.status });
   return res.json();
 }
 
@@ -149,12 +171,13 @@ function shootGhHeaders(env) {
   };
 }
 
-async function shootAlert(env, title, message) {
+async function shootAlert(env, title, message, holdUntil) {
   if (!env.SHOOT_NTFY_TOPIC) { console.log("Shoot Weather: no SHOOT_NTFY_TOPIC set; alert not sent: " + message); return; }
-  await fetch(`https://ntfy.sh/${env.SHOOT_NTFY_TOPIC}`, {
-    method: "POST", body: message,
-    headers: { Title: title, Priority: "high", Tags: "warning", Click: SHOOT_PAGE },
-  });
+  const headers = { Title: title, Priority: "high", Tags: "warning", Click: SHOOT_PAGE };
+  // ntfy keeps the message and delivers it at this time; it refuses delays under 10 seconds, so send at once if that close
+  if (holdUntil && holdUntil.getTime() - Date.now() > 60e3) headers.At = String(Math.floor(holdUntil.getTime() / 1000));
+  const res = await fetch(`https://ntfy.sh/${env.SHOOT_NTFY_TOPIC}`, { method: "POST", body: message, headers });
+  console.log(`Shoot Weather: alert "${title}" ${headers.At ? "for 08:00 UK " : ""}sent to ntfy, HTTP ${res.status}`);
 }
 
 function shootUkTime(d) {
