@@ -2,6 +2,8 @@
 
 Stations: Llandudno (0471), Liverpool Gladstone Dock (0451, reference times for
 Les' Conwy tides) and Conwy (0471A, heights for Les' Conwy tides).
+Times are stored exactly as EasyTide gives them: GMT all year, never British Summer
+Time. The page converts them to UK local time.
 If a station fails, its previous data is kept. Exits 1 only if all fail.
 """
 import json, sys, time, urllib.request

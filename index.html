@@ -71,37 +71,43 @@ input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-ra
 <script type="text/x-app" id="app">
 const tz='Europe/London';
 let now=Date.now();
-let p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
-let start=now-((+p.hour*60+ +p.minute)*60+ +p.second)*1000, end=start+864e5;const H1=36e5;
+const H1=36e5;
+const isoOf=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:tz}).format(ms);
+// Clock changes: days are counted by calendar date, never by adding 24 hours, because the day the clocks change is 23 or 25 hours long.
+const isoAdd=(iso,k)=>new Date(Date.parse(iso+'T00:00Z')+k*864e5).toISOString().slice(0,10);
+const isBST=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',hourCycle:'h23'}).format(ms)!==new Date(ms).toISOString().slice(11,13);
+// UK local date and time to a real time. In the hour that happens twice in October this gives the first one.
+const ukMs=(iso,hm)=>{const u=Date.parse(iso+'T'+hm+'Z');return isBST(u-H1)?u-H1:u};
+let todayIso=isoOf(now),start=ukMs(todayIso,'00:00'),end=ukMs(isoAdd(todayIso,1),'00:00');
 const fmt0=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit'}).format(ms);
 const fmtT=ms=>fmt0(ms)+(ms>=end?' (+1d)':ms<start?' (−1d)':'');
 const ukDay=ms=>{const q=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'short',day:'numeric',month:'short'}).formatToParts(ms).map(x=>[x.type,x.value]));return `${q.weekday} ${q.day} ${q.month}`};
 const dp=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'long',day:'numeric',month:'long',year:'numeric'}).formatToParts(now).map(x=>[x.type,x.value]));
 document.getElementById('date').innerHTML=`<span class="dlong">${dp.weekday} ${dp.day} ${dp.month} ${dp.year}</span><span class="dshort">${dp.weekday.slice(0,3)} ${dp.day} ${dp.month.slice(0,3)} ${dp.year}</span>`;
 // Admiralty EasyTide predictions for Llandudno (station 0471), from data/tides.json (refreshed daily by GitHub Actions)
-const DATA=TIDES.llandudno||{};
+// EasyTide times are GMT all year, so each is turned into a real time and filed under its UK date: {UK date: [[time in ms, height], ...]}
+const ukTides=src=>{if(!src)return src;const o={};Object.keys(src).sort().forEach(d=>src[d].forEach(([hm,y])=>{const t=Date.parse(d+'T'+hm+'Z');(o[isoOf(t)]=o[isoOf(t)]||[]).push([t,y])}));return o};
+const DATA=ukTides(TIDES.llandudno||{});
+// high and low waters from k0 to k1 days from today, in time order
+function tideList(src,k0,k1){const E=[];for(let k=k0;k<=k1;k++)(src[isoAdd(todayIso,k)]||[]).forEach(([t,y])=>E.push({t,y}));E.sort((a,b)=>a.t-b.t);E.forEach((e,i)=>{const n=E[i+1]||E[i-1];e.hw=n?e.y>n.y:true});return E}
 const DATA_UPDATED=TIDES.updated||null; // when the tide data above was last downloaded (UTC ISO time); set by the daily refresh
 // Admiralty EasyTide predictions for Liverpool (Gladstone Dock, station 0451), same format as DATA; used by Les' Conwy tides
-const DATA_LIV=TIDES.liverpool;
+const DATA_LIV=ukTides(TIDES.liverpool);
 // Admiralty EasyTide predictions for Conwy (station 0471A), same format as DATA; used only by Les' Conwy tides (heights)
-const DATA_CONWY=TIDES.conwy;
+const DATA_CONWY=ukTides(TIDES.conwy);
 // Open-Meteo wind (knots, 10 m) for Llandudno, or MET Norway if Open-Meteo failed (see WIND_MET), plus up to 24 past hours: t = UK local hour, s = speed, g = gust (estimated as 1.6 x speed when from MET Norway), d = direction from (degrees), c = air temperature (C); from data/wind.json
 const WIND=WINDDATA.wind||{t:[],s:[],g:[],d:[],c:[]};
 const WIND_MET=WINDDATA.source!=="Open-Meteo"; // true when the last download used the MET Norway back-up
 const WIND_UPDATED=WINDDATA.updated||null; // when the wind data above was last downloaded (UTC ISO time); set by the 3-hourly refresh
-const isoOf=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:tz}).format(ms);
-let todayIso=isoOf(now);
-const dayIdx=iso=>Math.round((Date.UTC(...iso.split('-').map((x,i)=>i==1?x-1:+x))-Date.UTC(...todayIso.split('-').map((x,i)=>i==1?x-1:+x)))/864e5);
 // ---- tides
-let ex=[];
-for(let k=-1;k<=2;k++){(DATA[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);ex.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
-ex.sort((a,b)=>a.t-b.t);
-ex.forEach((e,i)=>{const n=ex[i+1]||ex[i-1];e.hw=n?e.y>n.y:true});
+let ex=tideList(DATA,-1,2);
 const hAt=t=>{for(let i=0;i<ex.length-1;i++){const a=ex[i],b=ex[i+1];if(t>=a.t&&t<=b.t){const f=(t-a.t)/(b.t-a.t);return a.y+(b.y-a.y)*(1-Math.cos(Math.PI*f))/2}}return null};
 const CUM=[0,1,3,6,9,11,12];
 function ruleAt(t,E=ex){for(let i=0;i<E.length-1;i++){const a=E[i],b=E[i+1];if(t>=a.t&&t<=b.t){const dur=b.t-a.t,range=b.y-a.y,u=(t-a.t)/dur*6,j=Math.min(5,Math.floor(u)),fr=u-j,f=(CUM[j]+(CUM[j+1]-CUM[j])*fr)/12;return{y:a.y+range*f,rate:range*((CUM[j+1]-CUM[j])/12)/(dur/6/H1)}}}return null}
 // ---- wind
-let wt=WIND.t.map(s=>{const [d,h]=s.split('T');return start+dayIdx(d)*864e5+(+h.slice(0,2))*H1});
+// WIND.t is UK local time, so 01:00 appears twice when the clocks go back: the second one is an hour after the first
+const windTimes=()=>{let p=-Infinity;return WIND.t.map(s=>{let t=ukMs(s.slice(0,10),s.slice(11,16));if(t<=p)t=p+H1;return p=t})};
+let wt=windTimes();
 function windAt(t){const n=wt.length;if(!n||t<wt[0]||t>wt[n-1])return null;let i=0;while(i<n-2&&wt[i+1]<=t)i++;const f=(t-wt[i])/(wt[i+1]-wt[i]||1),L=a=>a[i]+(a[i+1]-a[i])*f;let d0=WIND.d[i],d1=WIND.d[i+1],dd=((d1-d0+540)%360)-180;return{s:L(WIND.s),g:L(WIND.g),d:(d0+dd*f+360)%360,c:WIND.c&&WIND.c.length?L(WIND.c):null}}
 const mph=k=>Math.round(k*1.15078),both=k=>Math.round(k)+' / '+mph(k);
 const compass=d=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
@@ -130,7 +136,7 @@ function nextEvents(){const out=[];let pa=ageAt(now),pv=springV(now),pv2=springV
   if(pv>pv2&&pv>=v)out.push([t-H1,'Peak springs']);else if(pv<pv2&&pv<=v)out.push([t-H1,'Deepest neaps']);
   pa=a;pv2=pv;pv=v}
  return out.sort((a,b)=>a[0]-b[0]).slice(0,5)}
-const dayRange=k=>{const d=DATA[isoOf(now+k*864e5)];if(!d)return null;const ys=d.map(r=>r[1]);return Math.max(...ys)-Math.min(...ys)};
+const dayRange=k=>{const d=DATA[isoAdd(todayIso,k)];if(!d||d.length<3)return null;const ys=d.map(r=>r[1]);return Math.max(...ys)-Math.min(...ys)};
 // ---- charts
 function frame(id,from,to,ymax,ystep,tick){
   const el=document.getElementById(id),cw=el.parentElement.clientWidth-28,W=Math.max(300,cw||800),H=270,m={l:34,r:12,t:38,b:28};
@@ -159,8 +165,7 @@ function lesCard(e){const k=e.hw?'hw':'lw',L=lesLook(LES[k],e.y),base=e.hw?'HW':
  return `<div class="hc${warn?' lwarn':''}"><div class="hct"><span class="${e.hw?'up':'dn'}">Liverpool ${e.hw?'high':'low'} water</span> · ${ukDay(e.t)} ${fmt0(e.t)} · ${e.y.toFixed(2)} m</div><div class="lrow"><span>${e.hw?'Latest time to arrive at Conwy':'Earliest time to leave the marina'}</span><b>${main}</b><small>${sub}</small></div></div>`}
 function renderLesOld(){
  const el=document.getElementById('les');if(typeof DATA_LIV==='undefined'){el.innerHTML='<div class="card"><span class="note">Liverpool tide data has not loaded yet.</span></div>';return}
- const E=[];for(let k=-1;k<=6;k++){(DATA_LIV[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);E.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
- E.sort((a,b)=>a.t-b.t);E.forEach((e,i)=>{const n=E[i+1]||E[i-1];e.hw=n?e.y>n.y:true});
+ const E=tideList(DATA_LIV,-1,6);
  const show=E.filter(e=>e.t>now-6*H1).slice(0,12),tb=(rows,hd)=>`<table><tr><th>${hd}</th><th>Time after</th></tr>${rows.map(r=>`<tr><td>${r[0].toFixed(1)} m</td><td>${lesVal(r[1])==='?'?'? (on sheet)':lesVal(r[1])}</td></tr>`).join('')}</table>`;
  el.innerHTML=`<div class="row" style="margin-bottom:10px"><button onclick="tab='glance';render();scrollTo(0,0)">‹ Back</button></div>
  <div class="card"><h2>Les' Conwy tides</h2><div class="note" style="color:var(--ink)">From Les' sheet for sailing between Llandudno marina and Conwy. Heights are <b>Liverpool</b> low and high water heights, not Llandudno or Conwy. Times are counted from the Liverpool low or high water.</div>
@@ -174,16 +179,15 @@ let lesI=null,lesUser=false,lesOpen=false;
 function lesOff(rows,hy){const L=lesLook(rows,hy);if(L.row)return{v:L.row[1],est:false};if(L.lo&&L.hi){if(typeof L.lo[1]==='number'&&typeof L.hi[1]==='number')return{v:Math.round(L.lo[1]+(L.hi[1]-L.lo[1])*(hy-L.lo[0])/(L.hi[0]-L.lo[0])),est:true};if(L.lo[1]==='any'&&L.hi[1]==='any')return{v:'any',est:true}}return{v:null,est:false}}
 function renderLes(){
  const el=document.getElementById('les');if(typeof DATA_LIV==='undefined'){renderLesOld();return}
- const E=[];for(let k=-1;k<=6;k++){(DATA_LIV[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);E.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
- E.sort((a,b)=>a.t-b.t);E.forEach((e,i)=>{const n=E[i+1]||E[i-1];e.hw=n?e.y>n.y:true});
+ const E=tideList(DATA_LIV,-1,6);
  const lws=E.filter(e=>!e.hw);
  // open on the current tide cycle: the Liverpool LW or HW nearest to now (for a HW, the LW before it)
  if(!lesUser||lesI===null||lesI>=lws.length){let n=null;E.forEach(x=>{if(!n||Math.abs(x.t-now)<Math.abs(n.t-now))n=x});let i=n?lws.findIndex(l=>l.t===n.t):-1;if(n&&n.hw){i=-1;lws.forEach((l,j)=>{if(l.t<n.t)i=j});if(i<0)i=0}lesI=i<0?0:i}
  const lw=lws[lesI],hw=lw?E.find(e=>e.hw&&e.t>lw.t):null;
  const wh=(t,b)=>fmt0(t)+(isoOf(t)!==isoOf(b)?' ('+ukDay(t)+')':'');
- const C=[];if(typeof DATA_CONWY!=='undefined'){for(let k=-1;k<=6;k++){(DATA_CONWY[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);C.push({t:start+k*864e5+(h*60+m)*6e4,y})})}C.sort((a,b)=>a.t-b.t);C.forEach((e,i)=>{const n=C[i+1]||C[i-1];e.hw=n?e.y>n.y:true})}
+ const C=typeof DATA_CONWY!=='undefined'?tideList(DATA_CONWY,-1,6):[];
  const pair=ev=>{let b=null;C.forEach(c=>{if(c.hw===ev.hw&&Math.abs(c.t-ev.t)<=3*H1&&(!b||Math.abs(c.t-ev.t)<Math.abs(b.t-ev.t)))b=c});return b};
- const dayW=t=>isoOf(t)===isoOf(now)?'Today':isoOf(t)===isoOf(now+864e5)?'Tomorrow':isoOf(t)===isoOf(now-864e5)?'Yesterday':ukDay(t);
+ const dayW=t=>isoOf(t)===todayIso?'Today':isoOf(t)===isoAdd(todayIso,1)?'Tomorrow':isoOf(t)===isoAdd(todayIso,-1)?'Yesterday':ukDay(t);
  const cInfo=(ev,k)=>{if(!ev)return '';const c=pair(ev),H=k==='hw'?'HW':'LW',x=LES_HEIGHT==='conwy'?c:ev;return x?`<div class="note" style="margin-top:8px">${LES_HEIGHT==='conwy'?'Conwy':'Liverpool'} ${H} <b>${x.y.toFixed(2)} m</b> · approx ${fmt0(x.t)} · ${dayW(x.t)}</div>`:''};
  const dur=ms=>{const m=Math.round(ms/6e4),h=Math.floor(m/60);return (h?h+'h ':'')+(m%60)+'m'};
  const stLine=(ev,k)=>{if(!ev)return '';const c=pair(ev),hy=LES_HEIGHT==='conwy'?(c?c.y:null):ev.y,H=k==='hw'?'HW':'LW';if(hy==null)return `<div class="lst warn">No Conwy ${H} found. Check with Les.</div>`;
@@ -328,7 +332,7 @@ function renderMoon(){
   const a=ageAt(now),[g,n]=phaseName(a),ev=nextEvents(),r0=dayRange(0);
   let h=`<div class="card"><div class="grid"><div class="tile"><span>Moon now</span><b class="big">${g}</b><b>${n}</b><small>${Math.round(illum(a)*100)}% lit · ${a.toFixed(1)} days old</small></div><div class="tile"><span>Tides now</span><b>${springState(now)}</b>${r0!==null?`<small>Today's range ${r0.toFixed(1)} m</small>`:''}</div></div></div>`;
   h+=`<div class="card"><h2>Coming up</h2><div class="tblwrap"><table>${ev.map(e=>`<tr><td>${e[1]}</td><td>${ukDay(e[0])}</td></tr>`).join('')}</table></div></div>`;
-  if(mode!=='12'){let rows='';for(let k=0;k<14;k++){const t=start+k*864e5+12*H1,aa=ageAt(t),[gg,nn]=phaseName(aa),rg=dayRange(k);rows+=`<tr><td>${ukDay(t)}</td><td>${gg} ${nn}</td><td>${Math.round(illum(aa)*100)}%</td><td>${springState(t)}</td><td>${rg!==null?rg.toFixed(1):'–'}</td></tr>`}
+  if(mode!=='12'){let rows='';for(let k=0;k<14;k++){const t=ukMs(isoAdd(todayIso,k),'12:00'),aa=ageAt(t),[gg,nn]=phaseName(aa),rg=dayRange(k);rows+=`<tr><td>${ukDay(t)}</td><td>${gg} ${nn}</td><td>${Math.round(illum(aa)*100)}%</td><td>${springState(t)}</td><td>${rg!==null?rg.toFixed(1):'–'}</td></tr>`}
    h+=`<div class="card"><h2>Next 14 days</h2><div class="tblwrap"><table><tr><th>Day</th><th>Phase</th><th>Lit</th><th>Tides</th><th>Range (m)</th></tr>${rows}</table></div></div>`}
   document.getElementById('moon').innerHTML=h}
 function renderGlance(){
@@ -356,7 +360,7 @@ function updLine(){return `Page updated ${fmt0(now)}`}
 const stamp=iso=>iso?new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(iso)).replace(',',''):'time not recorded';
 const ukd=k=>k?k.split('-').reverse().join('/'):'–';
 function srcNote(t){
-  const ks=Object.keys(DATA).sort(),tide=`<b>Tides:</b> Admiralty EasyTide predictions for Llandudno (UK Hydrographic Office). Stored with this page and downloaded once a day (about 03:07 UTC). Last downloaded: ${stamp(DATA_UPDATED)}; holds ${ukd(ks[0])} to ${ukd(ks[ks.length-1])}. Heights between high and low use the rule of twelfths (1, 2, 3, 3, 2, 1 twelfths of the range per sixth of the duration).`;
+  const ks=Object.keys(TIDES.llandudno||{}).sort(),tide=`<b>Tides:</b> Admiralty EasyTide predictions for Llandudno (UK Hydrographic Office). Stored with this page and downloaded once a day (about 03:07 UTC). Last downloaded: ${stamp(DATA_UPDATED)}; holds ${ukd(ks[0])} to ${ukd(ks[ks.length-1])}. Heights between high and low use the rule of twelfths (1, 2, 3, 3, 2, 1 twelfths of the range per sixth of the duration).`;
   const wind=`<b>Wind:</b> forecast for Llandudno (wind at 10 m, air temperature at 2 m) from ${WIND_MET?`the <a href="https://api.met.no/" style="color:var(--acc)">Norwegian Meteorological Institute (MET Norway)</a> Locationforecast, data licensed under CC BY 4.0. This is the back-up source, in use because the usual one (<a href="https://open-meteo.com/" style="color:var(--acc)">Open-Meteo</a>) could not be reached at the last download. MET Norway does not give gusts for this location, so gusts are estimated as 1.6 times the mean wind speed and are only a rough guide.`:`<a href="https://open-meteo.com/" style="color:var(--acc)">Open-Meteo.com</a>, which combines forecasts from national weather services, licensed under CC BY 4.0. Gusts are forecast values from the same source. If Open-Meteo cannot be reached, the page uses the <a href="https://api.met.no/" style="color:var(--acc)">Norwegian Meteorological Institute (MET Norway)</a> forecast (CC BY 4.0) instead, with estimated gusts, and says so here.`} The previous 24 hours are kept so the sea-state estimate can allow for leftover sea. Wind chill is calculated in this page from the air temperature and wind speed using the standard JAG/TI formula, also used by the Met Office, Environment Canada and the US National Weather Service, and only when it is 10°C or below and the wind is above 4.8 km/h. It is an index of how cold exposed skin feels and ignores humidity, sun, spray and wet clothing. Stored with this page and checked every 3 hours (20 minutes past 00, 03, 06 … UTC). Last downloaded: ${wt.length?stamp(WIND_UPDATED):'not yet'}${wt.length?'; covers '+stamp(new Date(wt[0]).toISOString())+' to '+stamp(new Date(wt[wt.length-1]).toISOString()):''}.`;
   const moon=`<b>Moon and spring/neap:</b> calculated in this page from the date and time using the mean lunar cycle (29.53 days), so always current when you open it and nothing is downloaded. Spring and neap timing assumes tides peak about 1.5 days after new and full moon, so it is approximate.`;
   const sea=`<b>Sea state (estimate):</b> calculated in this page from the forecast wind speed and direction with a simple fetch-limited wave formula, using assumed open-water distances for 16 wind directions, blended smoothly between them. Llandudno bay is treated as sheltered by land from ESE round to W (Little Orme, the mainland and the Great Orme: 2 to 15 km), and open from about WNW through N to ENE across the Irish Sea and Liverpool Bay (WNW 30 km, NW 200 km towards Ireland, NNW 100 km to the Isle of Man, N 130 km, NNE 100, NE 75, ENE 50). Sea raised by earlier onshore wind is carried forward for up to 12 hours, fading by about two thirds every 6 hours, so the bay does not show as calm the moment the wind drops or goes offshore. It still ignores swell from distant storms, tidal streams, wind against tide, shallow water near the beach and how long the wind has been blowing. Conditions off the Great Orme and outside the bay can be much rougher than inside it. Real conditions can be much rougher or calmer. Sea-state terms follow the Douglas scale by wave height; force is Beaufort from wind speed.`;
@@ -377,13 +381,10 @@ addEventListener('resize',render);
 // keep "now" current: recalculate the clock-dependent values every minute and when the page is brought back to the front
 function tick(){
   now=Date.now();
-  p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
-  start=now-((+p.hour*60+ +p.minute)*60+ +p.second)*1000;end=start+864e5;todayIso=isoOf(now);
+  todayIso=isoOf(now);start=ukMs(todayIso,'00:00');end=ukMs(isoAdd(todayIso,1),'00:00');
   const dq=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'long',day:'numeric',month:'long',year:'numeric'}).formatToParts(now).map(x=>[x.type,x.value]));
   document.getElementById('date').innerHTML=`<span class="dlong">${dq.weekday} ${dq.day} ${dq.month} ${dq.year}</span><span class="dshort">${dq.weekday.slice(0,3)} ${dq.day} ${dq.month.slice(0,3)} ${dq.year}</span>`;
-  ex=[];for(let k=-1;k<=2;k++){(DATA[isoOf(now+k*864e5)]||[]).forEach(([t,y])=>{const [h,m]=t.split(':').map(Number);ex.push({t:start+k*864e5+(h*60+m)*6e4,y})})}
-  ex.sort((a,b)=>a.t-b.t);ex.forEach((e,i)=>{const n=ex[i+1]||ex[i-1];e.hw=n?e.y>n.y:true});
-  wt=WIND.t.map(s=>{const [d,h]=s.split('T');return start+dayIdx(d)*864e5+(+h.slice(0,2))*H1});
+  ex=tideList(DATA,-1,2);wt=windTimes();
   render()}
 setInterval(tick,60000);
 // fetch new Davis readings every 5 minutes while the page is open
