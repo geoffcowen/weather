@@ -37,7 +37,10 @@ def download(url):
             return json.loads(raw)
         except urllib.error.HTTPError as ex:
             # The body says why, e.g. which Open-Meteo rate limit was hit (HTTP 429)
-            last = "HTTP %d %s" % (ex.code, ex.read(300).decode("utf-8", "replace"))
+            body = ex.read()
+            if ex.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+            last = "HTTP %d %s" % (ex.code, body[:300].decode("utf-8", "replace"))
         except Exception as ex:
             last = ex
         print(f"attempt {attempt + 1} failed: {last}", file=sys.stderr)
