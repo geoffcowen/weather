@@ -42,6 +42,7 @@ input{background:#0d2a3f;color:var(--ink);border:1px solid var(--line);border-ra
 #glance .duo{display:grid;grid-template-columns:1fr 1fr;padding:10px 0}.duo>div{padding:0 10px;display:flex;flex-direction:column;justify-content:center}.duo>div+div{border-left:2px solid var(--line)}
 @media(min-width:680px){.top{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}#glance .duo{grid-template-columns:1fr;grid-template-rows:1fr 1fr;padding:0 10px}.duo>div{padding:10px 0}.duo>div+div{border-left:0;border-top:2px solid var(--line)}}
 @media(min-width:680px) and (max-width:860px){.top b{font-size:1.1rem}.top>.tile:last-child{padding:10px 4px}.top>.tile:last-child b{font-size:1rem}}
+.tile .half .seat{white-space:nowrap;letter-spacing:-.01em}@media(max-width:679px){#glance .duo{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.duo>div{padding:0 8px}.tile .half .seat{font-size:.7rem}}@media(max-width:345px){.tile .half .seat{white-space:normal}}.tile .half b .bf{display:inline;font:inherit;color:inherit;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -366,7 +367,7 @@ function renderGlance(){
   const from=Math.floor((now-start)/H1)*H1+start,tn=ruleAt(now),wn=windAt(now),a=ageAt(now),[mg,mn]=phaseName(a);
   const nxt=ex.find(e=>e.t>now),to=nxt?nxt.t:from+4*H1,gTo=from+12*H1;
   let h=`<div class="card"><div class="top">
-   <div class="tile duo"><div class="half"><span>Tide now</span><b>${tn?tn.y.toFixed(1)+' m':'–'}</b><small>${tn?(tn.rate>0?'Rising ':'Falling ')+Math.abs(tn.rate).toFixed(1)+' m/h':''}${nxt?' · '+(nxt.hw?'HW ':'LW ')+fmt0(nxt.t)+' ('+nxt.y.toFixed(1)+' m)':''}</small></div><div class="half"><span>Sea state within Llandudno Bay now (estimate)</span><b>${wn?seaAt(wn,now).t:'–'}</b><small>${wn?'About '+seaAt(wn,now).hs+' m wind-sea · Beaufort force '+seaAt(wn,now).bf+(seaAt(wn,now).left?' · mostly leftover sea from earlier onshore wind':''):'Needs wind data'}</small></div></div>
+   <div class="tile duo"><div class="half"><span>Tide now</span><b>${tn?tn.y.toFixed(1)+' m':'–'}</b><small>${tn?(tn.rate>0?'Rising ':'Falling ')+Math.abs(tn.rate).toFixed(1)+' m/h':''}${nxt?'<br><span style="display:inline-block;font:inherit;color:inherit">'+(nxt.hw?'HW ':'LW ')+fmt0(nxt.t)+' ('+nxt.y.toFixed(1)+' m)</span>':''}</small></div><div class="half"><span class="seat">Llandudno Bay now (estimate)</span><b>${wn?seaAt(wn,now).t+' <span class="bf">F'+seaAt(wn,now).bf+'</span>':'–'}</b><small>${wn?'Waves about '+seaAt(wn,now).hs+' m'+(seaAt(wn,now).left?', mostly left over from earlier wind':''):'Needs wind data'}</small></div></div>
    ${davisTile()}
    <div class="tile"><span>Forecast wind (${WIND_MET?'MET Norway':'Open-Meteo'})</span>${wn?`<div class="rd fc"><div style="color:#4cc3e8"><em>Average wind</em><b>${Math.round(wn.s)} kn</b><b class="m">${mph(wn.s)} mph</b></div><div style="color:#ffd166"><em>Gust</em><b>${Math.round(wn.g)} kn</b><b class="m">${mph(wn.g)} mph</b></div></div><small style="color:var(--ink);margin-top:4px">${arrow(wn.d)} from ${compass(wn.d)}</small>`:'<b>–</b><small>Not loaded yet</small>'}</div>
 </div></div>
