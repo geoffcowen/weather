@@ -73,7 +73,7 @@ const CASES = [ // [real time loaded, real time looked at (page left open until 
       return u.startsWith('http://page.test/') ? r.fulfill({ contentType: 'text/html', body: HTML }) : r.abort();
     });
     await page.goto('http://page.test/');
-    await page.waitForFunction(() => document.querySelector('#davisTile b')?.textContent.includes('mph'));
+    await page.waitForFunction(() => document.querySelector('#davisTile')?.textContent.includes('mph'));
     if (look) { clock = now; await page.clock.setFixedTime(now); await page.evaluate(() => { tick(); davisRelay(); }); await page.waitForTimeout(300); }
 
     const eq = (what, got, want) => { got = JSON.stringify(got); want = JSON.stringify(want); if (got !== want) errs.push(`${what}: page ${got.slice(0, 200)}, should be ${want.slice(0, 200)}`); };
