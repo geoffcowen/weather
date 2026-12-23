@@ -28,8 +28,8 @@
 //  - each answer is reused for 5 minutes, so many visitors cause at most one aprs.fi call per 5 minutes;
 //  - of its readings, the history keeps only those that visitor requests fetched;
 //  - the page credits aprs.fi with a link.
-const ALLOW = 'https://geoffcowen.github.io';
-const UA = 'llandudno-tide-page/1.0 (+https://geoffcowen.github.io/weather/)';
+const ALLOW = 'https://ormeinfo.co.uk';
+const UA = 'llandudno-tide-page/1.0 (+https://ormeinfo.co.uk/weather/)';
 const TTL = 300e3; // 5 minutes, for answers that involved aprs.fi
 const TTL_WL = 120e3; // 2 minutes, for answers from WeatherLink alone
 const DAVIS_CRON = '*/5 * * * *'; // must match the Cron Trigger in Cloudflare exactly
