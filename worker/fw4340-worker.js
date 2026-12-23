@@ -269,9 +269,10 @@ function shootUkTime(d) {
 
 // ---------------------------------------------------------------------------------------------
 // Boathouse wind: the lifeboat station's Davis through the official WeatherLink v2 API (https://weatherlink.github.io/v2-api/).
-//  /boathouse       the latest reading as JSON: {ok, t (unix), d (degrees), s, g, now (mph)}. s is the 10-minute average,
+//  /boathouse       the latest reading as JSON: {ok, t (unix), d (degrees), s, g, now (mph), c, w (Celsius)}. s is the 10-minute average,
 //                   g the 10-minute high and now the wind speed at that moment. The page shows s and g. Against aprs.fi on 23 Dec 2026 the time,
 //                   gust and direction matched; its speed was 1 to 2 mph above s and did not always match now.
+//                   c is the air temperature and w the station's own wind chill; null if the station does not send them.
 //  /boathouse-test  a page that says whether the two codes work, are the wrong way round, or are refused.
 // On Davis's free plan the API gives the "most recent 15 minute record", so a reading can be 15 minutes old or more.
 // WeatherLink is called by the 5-minute timer and when a page asks. Answers are reused for 2 minutes (failures 1 minute),
@@ -332,17 +333,24 @@ function wlNumber(rec, names, max) {
   return null;
 }
 
+// A temperature in Celsius to one decimal place. WeatherLink gives Fahrenheit, and below zero is a real reading.
+function wlCelsius(rec, names) {
+  for (const n of names) if (typeof rec[n] === "number" && rec[n] >= -60 && rec[n] <= 140) return Math.round((rec[n] - 32) / 0.18) / 10;
+  return null;
+}
+
 function wlReading(current) {
   let best = null;
   const fields = new Set();
   for (const rec of (current.sensors || []).flatMap(x => x.data || [])) {
-    for (const n of Object.keys(rec)) if (/^wind_/.test(n)) fields.add(n);
+    for (const n of Object.keys(rec)) if (/^wind_|temp|chill/.test(n)) fields.add(n);
     const now = wlNumber(rec, ["wind_speed", "wind_speed_last"], 250);
     const avg = wlNumber(rec, ["wind_speed_10_min_avg", "wind_speed_avg_last_10_min"], 250);
     if (!rec.ts || (now === null && avg === null) || (best && best.t >= rec.ts)) continue;
     best = {
       ok: true, t: rec.ts, d: wlNumber(rec, ["wind_dir", "wind_dir_last"], 360), s: avg ?? now,
       g: wlNumber(rec, ["wind_gust_10_min", "wind_speed_hi_last_10_min"], 250), now,
+      c: wlCelsius(rec, ["temp_out", "temp"]), w: wlCelsius(rec, ["wind_chill"]),
     };
   }
   if (!best) throw new WlError("The codes work, but WeatherLink sent no wind reading for the station.");
@@ -379,8 +387,9 @@ async function wlRunTest(env) {
     const { reading: r, fields } = await wlFetch(env, codes);
     const at = new Date(r.t * 1000).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" });
     return [200, "The codes work", `Boathouse wind at ${at} (${Math.round((Date.now() / 1000 - r.t) / 60)} minutes ago): ` +
-      `${r.s} mph average, gust ${r.g ?? "not given"}${r.g === null ? "" : " mph"}, from ${r.d ?? "no direction"}${r.d === null ? "" : "&deg;"}.` +
-      `</p><p><small>Wind fields received: ${fields.join(", ")}</small>`];
+      `${r.s} mph average, gust ${r.g ?? "not given"}${r.g === null ? "" : " mph"}, from ${r.d ?? "no direction"}${r.d === null ? "" : "&deg;"}. ` +
+      `Air temperature ${r.c === null ? "not given" : r.c + "&deg;C"}, wind chill ${r.w === null ? "not given" : r.w + "&deg;C"}.` +
+      `</p><p><small>Wind and temperature fields received: ${fields.join(", ")}</small>`];
   } catch (e) {
     if (!(e instanceof WlError)) return [500, "Not working yet", "Unexpected fault in the Worker."];
     if (!codes || !wlRefused(e)) return [502, "Not working yet", e.message];
