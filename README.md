@@ -13,3 +13,5 @@ The refresh scripts only ever change the files in `data/`. To run one now: Actio
 
 
 `tests/clock-change.cjs` checks the page's times either side of the March and October clock changes, using made-up data. It is run by hand: `node tests/clock-change.cjs`.
+
+`worker/fw4340-worker.js` is the Cloudflare Worker, pasted into Cloudflare by hand. `tests/worker.cjs` checks it with made-up answers: `node tests/worker.cjs`. Add the path of an older copy to check that the timers, the tide page reading and the Shoot Weather alerts still behave the same.

@@ -1,11 +1,13 @@
 // Cloudflare Worker for the Llandudno tide page (https://geoffcowen.github.io/weather/).
 //
-// It does two jobs:
+// It does these jobs:
 //  1. Davis relay: the latest reading of the Llandudno RNLI Davis station (CWOP FW4340) from the aprs.fi API,
 //     plus a shared history of readings (last 24 hours) so every visitor sees the same graph.
 //  2. Timers: starts the GitHub "Refresh tides" and "Refresh wind" jobs on time, because GitHub's own
 //     schedule has not been starting them.
 //  3. Timers for the Shoot Weather page (geoffcowen/shoot_weather): see the Shoot Weather section below.
+//  4. Boathouse wind from Davis's official WeatherLink v2 API, at /boathouse, with a check of the two codes at
+//     /boathouse-test: see the Boathouse section below. The tide page does not use this yet.
 //
 // Settings in Cloudflare (Worker -> Settings):
 //  - Secret APRS_KEY: the aprs.fi API key.
@@ -14,6 +16,8 @@
 //  - Cron Triggers: "7 3 * * *" (tides) and "20 */3 * * *" (wind).
 //  - Secret SHOOT_GH_TOKEN and Cron Trigger "0,10,25 6,7,11,12,17,18 * * *" for Shoot Weather.
 //  - Secret SHOOT_TEST_KEY: the password for the private "send a test alert" address (see shootTest below).
+//  - Secrets WEATHERLINK_API_KEY (the v2 key, also called the v2 token) and WEATHERLINK_API_SECRET, from the station
+//    owner's WeatherLink account. Optional WEATHERLINK_STATION_ID, only needed if the station cannot be found by name.
 // None of the keys are in this repository or the web page. Each part simply switches off if its setting is missing.
 //
 // Kept within the aprs.fi API terms (https://aprs.fi/page/api):
@@ -241,12 +245,143 @@ function shootUkTime(d) {
   return { hour: +parts.hour, minute: +parts.minute };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Boathouse wind: the lifeboat station's Davis through the official WeatherLink v2 API (https://weatherlink.github.io/v2-api/).
+//  /boathouse       the latest reading as JSON: {ok, t (unix), d (degrees), s, g, now (mph)}. s is the 10-minute average and
+//                   g the 10-minute high, the same measures as the aprs.fi reading; now is the wind speed at that moment.
+//  /boathouse-test  a page that says whether the two codes work, are the wrong way round, or are refused.
+// On Davis's free plan the API gives the "most recent 15 minute record", so a reading can be 15 minutes old or more.
+// WeatherLink is only called when one of these addresses is opened. Answers are reused for 2 minutes (failures 1 minute),
+// far inside Davis's limit of 1,000 calls an hour. The codes open every station in the owner's account, so only the
+// lifeboat station is ever read, and nothing here shows the codes, the other stations or WeatherLink's own error text.
+const WL_API = "https://api.weatherlink.com/v2";
+const WL_NAME = /lifeboat|boathouse|rnli/i;
+let wlLast = null; // {until, body}
+let wlTestLast = null; // {until, page: [status, heading, text]}
+let wlStation = null; // station id, once found
+
+class WlError extends Error {
+  constructor(message, status) { super(message); this.status = status; } // message is safe to show
+}
+
+function wlCodes(env) {
+  const key = (env.WEATHERLINK_API_KEY || "").trim(), secret = (env.WEATHERLINK_API_SECRET || "").trim();
+  const missing = [!key && "WEATHERLINK_API_KEY", !secret && "WEATHERLINK_API_SECRET"].filter(Boolean);
+  if (missing.length) throw new WlError(`Not set in Cloudflare: ${missing.join(" and ")}.`);
+  return { key, secret };
+}
+
+async function wlGet(path, { key, secret }) {
+  let res;
+  try {
+    res = await fetch(`${WL_API}${path}?api-key=${encodeURIComponent(key)}`, {
+      headers: { "X-Api-Secret": secret, Accept: "application/json", "User-Agent": UA },
+      redirect: "manual", // never pass the secret on to another address
+      signal: AbortSignal.timeout(15e3),
+    });
+  } catch (e) {
+    throw new WlError("WeatherLink could not be reached."); // the original error could contain the key
+  }
+  if (!res.ok) throw new WlError(`WeatherLink answered with error ${res.status}.`, res.status);
+  try { return await res.json(); } catch (e) { throw new WlError("WeatherLink's answer could not be read."); }
+}
+
+const wlRefused = e => e.status === 401 || e.status === 403;
+
+async function wlFindStation(env, codes) {
+  const set = String(env.WEATHERLINK_STATION_ID || "").trim();
+  if (set) return set;
+  if (wlStation) return wlStation;
+  const all = (await wlGet("/stations", codes)).stations || [];
+  const found = all.filter(s => WL_NAME.test(s.station_name || ""));
+  if (found.length !== 1) {
+    // only in Cloudflare's private log, so the right id can be picked for WEATHERLINK_STATION_ID
+    console.log("Boathouse: stations in this account: " + JSON.stringify(all.map(s => [s.station_id, s.station_name])));
+    throw new WlError(`The codes work, but ${found.length ? "more than one station looks" : "no station in the account looks"} like the ` +
+      "lifeboat station. Cloudflare's log lists the station ids: add the right one as WEATHERLINK_STATION_ID.");
+  }
+  return wlStation = String(found[0].station_id);
+}
+
+// The first usable number among these field names. WeatherLink IP and WeatherLink Live loggers name them differently.
+function wlNumber(rec, names, max) {
+  for (const n of names) if (typeof rec[n] === "number" && rec[n] >= 0 && rec[n] <= max) return Math.round(rec[n]);
+  return null;
+}
+
+function wlReading(current) {
+  let best = null;
+  const fields = new Set();
+  for (const rec of (current.sensors || []).flatMap(x => x.data || [])) {
+    for (const n of Object.keys(rec)) if (/^wind_/.test(n)) fields.add(n);
+    const now = wlNumber(rec, ["wind_speed", "wind_speed_last"], 250);
+    const avg = wlNumber(rec, ["wind_speed_10_min_avg", "wind_speed_avg_last_10_min"], 250);
+    if (!rec.ts || (now === null && avg === null) || (best && best.t >= rec.ts)) continue;
+    best = {
+      ok: true, t: rec.ts, d: wlNumber(rec, ["wind_dir", "wind_dir_last"], 360), s: avg ?? now,
+      g: wlNumber(rec, ["wind_gust_10_min", "wind_speed_hi_last_10_min"], 250), now,
+    };
+  }
+  if (!best) throw new WlError("The codes work, but WeatherLink sent no wind reading for the station.");
+  return { reading: best, fields: [...fields].sort() };
+}
+
+async function wlFetch(env, codes) {
+  return wlReading(await wlGet("/current/" + encodeURIComponent(await wlFindStation(env, codes)), codes));
+}
+
+async function boathouse(env) {
+  if (!wlLast || Date.now() > wlLast.until) {
+    try {
+      wlLast = { until: Date.now() + 120e3, body: (await wlFetch(env, wlCodes(env))).reading };
+    } catch (e) {
+      const error = e instanceof WlError ? e.message : "Unexpected fault.";
+      console.log("Boathouse: " + error);
+      // keep an earlier good reading: its time shows how old it is
+      wlLast = { until: Date.now() + 60e3, body: wlLast && wlLast.body.ok ? wlLast.body : { ok: false, error } };
+    }
+  }
+  return wlLast.body;
+}
+
+async function boathouseTest(env) {
+  if (!wlTestLast || Date.now() > wlTestLast.until) wlTestLast = { until: Date.now() + 30e3, page: await wlRunTest(env) };
+  return shootTestPage(...wlTestLast.page);
+}
+
+async function wlRunTest(env) {
+  let codes;
+  try {
+    codes = wlCodes(env);
+    const { reading: r, fields } = await wlFetch(env, codes);
+    const at = new Date(r.t * 1000).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" });
+    return [200, "The codes work", `Boathouse wind at ${at} (${Math.round((Date.now() / 1000 - r.t) / 60)} minutes ago): ` +
+      `${r.s} mph average, gust ${r.g ?? "not given"}${r.g === null ? "" : " mph"}, from ${r.d ?? "no direction"}${r.d === null ? "" : "&deg;"}.` +
+      `</p><p><small>Wind fields received: ${fields.join(", ")}</small>`];
+  } catch (e) {
+    if (!(e instanceof WlError)) return [500, "Not working yet", "Unexpected fault in the Worker."];
+    if (!codes || !wlRefused(e)) return [502, "Not working yet", e.message];
+  }
+  // Refused: try them the other way round. Both codes only ever go to WeatherLink, which issued them.
+  try {
+    await wlGet("/stations", { key: codes.secret, secret: codes.key });
+    return [502, "The codes are the wrong way round", "Swap the values of WEATHERLINK_API_KEY and WEATHERLINK_API_SECRET in Cloudflare, then open this page again."];
+  } catch (e) {
+    if (!wlRefused(e)) return [502, "Codes refused", `WeatherLink refused the codes as they are set. Trying them the other way round did not give a clear answer: ${e.message}`];
+    return [502, "Codes refused", "WeatherLink refused the codes both ways round. Check that both are v2 codes (a v1 token does not work here) and that each was copied in full."];
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === SHOOT_TEST_PATH) return shootTest(req, url, env);
+    if (url.pathname === '/boathouse-test') return boathouseTest(env);
     const cors = { 'Access-Control-Allow-Origin': ALLOW, 'Vary': 'Origin' };
     if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'Access-Control-Allow-Methods': 'GET' } });
+    if (url.pathname === '/boathouse') {
+      return new Response(JSON.stringify(await boathouse(env)), { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=60' } });
+    }
     if (!last || Date.now() - last.at > TTL) {
       const body = await latest(env);
       if (body.ok) {
