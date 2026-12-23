@@ -8,8 +8,8 @@ const load = async f => (await import('data:text/javascript;base64,' + Buffer.fr
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status });
 const KEY = 'made-up-key', SECRET = 'made-up-secret', GARDEN = 'Private Garden';
 const NOW = Math.floor(Date.now() / 1000);
-const IP = { ts: NOW - 600, wind_speed: 11, wind_speed_10_min_avg: 9, wind_gust_10_min: 17, wind_dir: 253 };
-const LIVE = { ts: NOW - 60, wind_speed_last: 12.4, wind_speed_avg_last_10_min: 8.6, wind_speed_hi_last_10_min: 19, wind_dir_last: 180 };
+const IP = { ts: NOW - 600, wind_speed: 11, wind_speed_10_min_avg: 9, wind_gust_10_min: 17, wind_dir: 253, temp_out: 46.4, wind_chill: 30.2 };
+const LIVE = { ts: NOW - 60, wind_speed_last: 12.4, wind_speed_avg_last_10_min: 8.6, wind_speed_hi_last_10_min: 19, wind_dir_last: 180, temp: 50 };
 const STATIONS = [{ station_id: 1, station_name: GARDEN }, { station_id: 2, station_name: 'Llandudno Lifeboat Station' }];
 
 let calls, logs;
@@ -52,10 +52,10 @@ const ENV = { WEATHERLINK_API_KEY: KEY, WEATHERLINK_API_SECRET: SECRET };
   };
   const reading = async (opts, env = ENV) => JSON.parse((await get('/boathouse', env, weatherlink(opts))).text);
 
-  await check('reads a WeatherLink IP record', async () => assert.deepEqual(await reading(), { ok: true, t: IP.ts, d: 253, s: 9, g: 17, now: 11 }));
-  await check('reads a WeatherLink Live record', async () => assert.deepEqual(await reading({ data: [LIVE] }), { ok: true, t: LIVE.ts, d: 180, s: 9, g: 19, now: 12 }));
+  await check('reads a WeatherLink IP record', async () => assert.deepEqual(await reading(), { ok: true, t: IP.ts, d: 253, s: 9, g: 17, now: 11, c: 8, w: -1 }));
+  await check('reads a WeatherLink Live record', async () => assert.deepEqual(await reading({ data: [LIVE] }), { ok: true, t: LIVE.ts, d: 180, s: 9, g: 19, now: 12, c: 10, w: null }));
   await check('calm is a reading, blanks are not', async () => {
-    assert.deepEqual(await reading({ data: [{ ts: NOW, wind_speed: 0, wind_speed_10_min_avg: 0, wind_gust_10_min: null, wind_dir: null }] }), { ok: true, t: NOW, d: null, s: 0, g: null, now: 0 });
+    assert.deepEqual(await reading({ data: [{ ts: NOW, wind_speed: 0, wind_speed_10_min_avg: 0, wind_gust_10_min: null, wind_dir: null }] }), { ok: true, t: NOW, d: null, s: 0, g: null, now: 0, c: null, w: null });
     assert.equal((await reading({ data: [{ ts: NOW, wind_speed: null }] })).ok, false);
   });
   await check('codes pasted with stray spaces still work', async () => assert.equal((await reading({}, { WEATHERLINK_API_KEY: ` ${KEY}\n`, WEATHERLINK_API_SECRET: SECRET + ' ' })).ok, true));
@@ -72,7 +72,7 @@ const ENV = { WEATHERLINK_API_KEY: KEY, WEATHERLINK_API_SECRET: SECRET };
     try { const b = await run(w, ENV, '/boathouse', weatherlink({ fail: () => json({}, 500) })); assert.equal(calls.length, 1); assert.equal(b.text, a.text); } finally { Date.now = realNow; }
   });
   const page = async (env, opts, heading) => { const r = await get('/boathouse-test', env, weatherlink(opts)); assert(r.text.includes(`<h1>${heading}</h1>`), r.text); return r; };
-  await check('test page: codes work', async () => assert.match((await page(ENV, {}, 'The codes work')).text, /10 minutes ago\): 9 mph average, gust 17 mph, from 253&deg;/));
+  await check('test page: codes work', async () => assert.match((await page(ENV, {}, 'The codes work')).text, /10 minutes ago\): 9 mph average, gust 17 mph, from 253&deg;\. Air temperature 8&deg;C, wind chill -1&deg;C/));
   await check('test page: wrong way round', () => page({ WEATHERLINK_API_KEY: SECRET, WEATHERLINK_API_SECRET: KEY }, {}, 'The codes are the wrong way round'));
   await check('test page: refused both ways', () => page(ENV, { key: 'x' }, 'Codes refused'));
   await check('test page: a code missing', async () => assert.match((await page({ WEATHERLINK_API_KEY: KEY }, {}, 'Not working yet')).text, /Not set in Cloudflare: WEATHERLINK_API_SECRET\./));
