@@ -91,7 +91,7 @@ const ENV = { WEATHERLINK_API_KEY: KEY, WEATHERLINK_API_SECRET: SECRET };
   const at = async (t, f) => { const c = Date.now; Date.now = () => t * 1000; try { return await f(); } finally { Date.now = c; } };
   const askedAprs = () => calls.some(q => q[0].includes('aprs.fi'));
 
-  await check('timer fills 2 hours with nobody on the page, one save per reading, never asking aprs.fi', async () => {
+  await check('timer keeps every reading with nobody on the page, one save per reading, never asking aprs.fi', async () => {
     const w = await load(FILE), store = kv(), env = { ...ENV, APRS_KEY: 'a', DAVIS_KV: store };
     for (let m = 0; m <= 120; m += 5) await at(T + m * 60 + 30, async () => {
       await run(w, env, CRON, both({ wl: m === 30 ? 0 : T + Math.floor(m / 15) * 900 + 4, aprs: T + m * 60 })); // one call fails
