@@ -247,8 +247,9 @@ function shootUkTime(d) {
 
 // ---------------------------------------------------------------------------------------------
 // Boathouse wind: the lifeboat station's Davis through the official WeatherLink v2 API (https://weatherlink.github.io/v2-api/).
-//  /boathouse       the latest reading as JSON: {ok, t (unix), d (degrees), s, g, now (mph)}. s is the 10-minute average and
-//                   g the 10-minute high, the same measures as the aprs.fi reading; now is the wind speed at that moment.
+//  /boathouse       the latest reading as JSON: {ok, t (unix), d (degrees), s, g, now (mph)}. s is the 10-minute average,
+//                   g the 10-minute high and now the wind speed at that moment. Against aprs.fi on 23 Dec 2026 the time,
+//                   gust and direction matched; its speed was 1 to 2 mph above s and did not always match now.
 //  /boathouse-test  a page that says whether the two codes work, are the wrong way round, or are refused.
 // On Davis's free plan the API gives the "most recent 15 minute record", so a reading can be 15 minutes old or more.
 // WeatherLink is only called when one of these addresses is opened. Answers are reused for 2 minutes (failures 1 minute),
