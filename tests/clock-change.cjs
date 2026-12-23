@@ -87,7 +87,7 @@ const CASES = [ // [real time loaded, real time looked at (page left open until 
     eq('date', (await text('#date .dlong')).match(/\d+/)[0], String(+today.slice(8)));
     const tiles = await page.$$eval('#glance .tile', ts => ts.map(t => t.innerText.replace(/\s+/g, ' ')));
     eq('tide now', tiles[0].match(/Tide now ([\d.]+) m/)[1], heightAt(now).toFixed(1));
-    eq('next tide', tiles[0].match(/[HL]W .*\)/)[0], `${next.hw ? 'HW' : 'LW'} ${hm(next.t)} (${next.y.toFixed(1)} m)`);
+    eq('next tide', tiles[0].match(/[HL]W .*?\)/)[0], `${next.hw ? 'HW' : 'LW'} ${hm(next.t)} (${next.y.toFixed(1)} m)`);
     const ws = speed(Math.floor(now / H) * H), ws1 = speed(Math.floor(now / H) * H + H), f = now % H / H;
     eq('forecast wind now', +tiles[2].match(/(\d+) kn/)[1], Math.round(ws + (ws1 - ws) * f));
 
