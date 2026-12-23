@@ -20,13 +20,19 @@ const tides = (from, to, lag) => {
 };
 const LAG = { llandudno: 0, conwy: 12, liverpool: 34 };
 const gmtMidnight = t => Math.floor(t / DAY) * DAY;
-const tidesJson = now => {
+const tidesJson = (now, own) => {
   const o = { updated: gmt(now) };
   for (const k in LAG) {
     o[k] = {};
     for (const e of tides(gmtMidnight(now) - DAY, gmtMidnight(now) + 7 * DAY, LAG[k])) (o[k][gmt(e.t).slice(0, 10)] ||= []).push([gmt(e.t).slice(11, 16), e.y]);
   }
+  if (own) o.llandudno = {}; // proves the page is not using these when it has our own tides
   return o;
+};
+const yearJson = y => { // our own tides, one file per year
+  const o = {};
+  for (const e of tides(Date.UTC(y, 0, 1), Date.UTC(y + 1, 0, 1), 0)) (o[gmt(e.t).slice(0, 10)] ||= []).push([gmt(e.t).slice(11, 16), e.y]);
+  return { llandudno: o };
 };
 const speed = t => 5 + Math.round(t / H) % 40; // knots; tells us which real hour a figure belongs to
 const windJson = now => {
@@ -41,8 +47,8 @@ const heightAt = now => {
   return a.y + (b.y - a.y) * (CUM[j] + (CUM[j + 1] - CUM[j]) * (u - j)) / 12;
 };
 
-const CASES = [ // [real time loaded, real time looked at (page left open until then)]
-  ['2026-12-22T18:00Z'], ['2027-03-27T12:00Z'], ['2027-03-27T23:30Z'], ['2027-03-28T00:30Z'], ['2027-03-28T01:05Z'], ['2027-03-28T12:00Z'],
+const CASES = [ // [real time loaded, real time looked at (page left open until then), true if our own tides fail to load]
+  ['2026-12-22T18:00Z'], ['2026-12-22T18:00Z', null, true], ['2026-12-31T23:30Z'], ['2027-01-01T00:30Z'], ['2026-12-31T22:00Z', '2027-01-01T09:00Z'], ['2027-03-27T12:00Z'], ['2027-03-27T23:30Z'], ['2027-03-28T00:30Z'], ['2027-03-28T01:05Z'], ['2027-03-28T12:00Z'],
   ['2027-03-28T22:30Z'], ['2027-03-28T23:30Z'], ['2027-03-29T12:00Z'], ['2027-07-01T12:00Z'], ['2027-07-01T23:30Z'],
   ['2027-10-30T12:00Z'], ['2027-10-30T23:30Z'], ['2027-10-31T00:30Z'], ['2027-10-31T01:30Z'], ['2027-10-31T12:00Z'], ['2027-10-31T23:30Z'],
   ['2027-11-01T12:00Z'], ['2027-03-27T22:00Z', '2027-03-28T09:00Z'], ['2027-10-30T22:00Z', '2027-10-31T09:00Z'],
@@ -51,7 +57,7 @@ const CASES = [ // [real time loaded, real time looked at (page left open until 
 (async () => {
   const browser = await chromium.launch();
   let bad = 0;
-  for (const [load, look] of CASES) {
+  for (const [load, look, noOwn] of CASES) {
     const t0 = Date.parse(load), now = Date.parse(look || load), errs = [];
     const page = await (await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1200, height: 900 } })).newPage(); // not UK, to prove the device's own zone does not matter
     page.on('pageerror', e => errs.push('page error: ' + e.message));
@@ -59,7 +65,8 @@ const CASES = [ // [real time loaded, real time looked at (page left open until 
     let clock = t0;
     await page.route('**/*', r => {
       const u = r.request().url(), json = o => r.fulfill({ json: o, headers: { 'Access-Control-Allow-Origin': '*' } });
-      if (u.includes('tides.json')) return json(tidesJson(t0));
+      if (u.includes('our-tides/')) return noOwn ? r.fulfill({ status: 404 }) : json(yearJson(+u.match(/(\d+)\.json/)[1]));
+      if (u.includes('tides.json')) return json(tidesJson(t0, !noOwn));
       if (u.includes('wind.json')) return json(windJson(t0));
       if (u.includes('davis.json')) return json({ readings: [] });
       if (u.includes('workers.dev')) return json({ ok: true, t: (clock - 10 * MIN) / 1000, d: 270, s: 12, g: 20, c: 8, h: [[(clock - 40 * MIN) / 1000, 270, 10, 15]] });
@@ -86,6 +93,7 @@ const CASES = [ // [real time loaded, real time looked at (page left open until 
 
     await show('tides', 'day');
     eq('day tide list', (await page.$$eval('#ev > div', ds => ds.map(d => d.querySelector('b').innerText + ' ' + d.lastElementChild.innerText))), dayTides(today).map(e => `${hm(e.t)} ${e.y.toFixed(1)} m`));
+    eq('tide source note', (await text('#srcnote')).includes('Admiralty EasyTide'), !!noOwn);
     await show('tides', '12');
     const h0 = Math.floor(now / H) * H;
     eq('12-hour tide list', await page.$$eval('#ev b', bs => bs.map(b => b.innerText)), tides(h0 - H, h0 + 12 * H, 0).map(e => hm(e.t)));
@@ -106,7 +114,7 @@ const CASES = [ // [real time loaded, real time looked at (page left open until 
     eq('Conwy page real tides', [...les.matchAll(/Real Conwy [HL]W: [\d.]+ m at (\d\d:\d\d)/g)].map(m => m[1]), [lw, hw].map(e => hm(e.t - (LAG.liverpool - LAG.conwy) * MIN)));
 
     if (errs.length) bad++;
-    console.log(`${errs.length ? 'WRONG' : 'ok   '} ${uk(now).slice(0, 16).replace('T', ' ')} UK${look ? ' (page left open since the evening before)' : ''}${errs.map(e => '\n        ' + e).join('')}`);
+    console.log(`${errs.length ? 'WRONG' : 'ok   '} ${uk(now).slice(0, 16).replace('T', ' ')} UK${look ? ' (page left open since the evening before)' : ''}${noOwn ? ' (our own tides missing)' : ''}${errs.map(e => '\n        ' + e).join('')}`);
     await page.context().close();
   }
   await browser.close();
