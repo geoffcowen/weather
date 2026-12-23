@@ -20,11 +20,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/refresh_wind.py
+      # Open-water waves for the front page. A failure here must not stop the wind being saved.
+      - run: python scripts/refresh_marine.py
+        continue-on-error: true
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/wind.json
+          git add data/wind.json data/marine.json
           git diff --cached --quiet && exit 0
           git commit -m "Refresh wind data"
           for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
