@@ -1,0 +1,8 @@
+{
+  "name": "our-tides",
+  "private": true,
+  "type": "module",
+  "description": "Calculates Llandudno high and low waters from published tidal constants",
+  "scripts": { "make": "node make_tides.mjs" },
+  "dependencies": { "@neaps/tide-predictor": "0.11.0" }
+}
