@@ -1,6 +1,6 @@
 // Checks the Cloudflare Worker with made-up answers from WeatherLink, aprs.fi, GitHub and ntfy; nothing real is contacted.
 // Run by hand: node tests/worker.cjs [path to an older worker file]
-// With an older file, it also checks that the tide page's reading, the timers and the Shoot Weather alerts still behave the same.
+// With an older file, it also checks that the tide and wind timers and the Shoot Weather alerts still behave the same.
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const FILE = path.join(__dirname, '..', 'worker', 'fw4340-worker.js');
 let n = 0;
@@ -81,19 +81,62 @@ const ENV = { WEATHERLINK_API_KEY: KEY, WEATHERLINK_API_SECRET: SECRET };
     await page(ENV, { fail: u => { throw new Error('failed: ' + u.href); } }, 'Not working yet');
   });
 
+  // The tide page's reading and its history. aprs.fi stamps the same reading a second later and gives a slightly different speed.
+  const T = 1798040700, CRON = { cron: '*/5 * * * *' };
+  const kv = (list = []) => { const s = { v: JSON.stringify(list), writes: 0 }; return { s, get: async () => JSON.parse(s.v), put: async (k, v) => { s.v = v; s.writes++; } }; };
+  const both = ({ wl, aprs }) => (u, o) => {
+    if (u.host === 'api.aprs.fi') return aprs ? json({ result: 'ok', entries: [{ time: String(aprs), wind_direction: '223', wind_speed: '8.94', wind_gust: '14.75' }] }) : json({ result: 'fail', description: 'down' });
+    return wl ? weatherlink({ data: [{ ...IP, ts: wl }] })(u, o) : json({}, 500);
+  };
+  const at = async (t, f) => { const c = Date.now; Date.now = () => t * 1000; try { return await f(); } finally { Date.now = c; } };
+  const askedAprs = () => calls.some(q => q[0].includes('aprs.fi'));
+
+  await check('timer fills 2 hours with nobody on the page, one save per reading, never asking aprs.fi', async () => {
+    const w = await load(FILE), store = kv(), env = { ...ENV, APRS_KEY: 'a', DAVIS_KV: store };
+    for (let m = 0; m <= 120; m += 5) await at(T + m * 60 + 30, async () => {
+      await run(w, env, CRON, both({ wl: m === 30 ? 0 : T + Math.floor(m / 15) * 900 + 4, aprs: T + m * 60 })); // one call fails
+      assert(!askedAprs());
+    });
+    assert.deepEqual(JSON.parse(store.s.v).map(r => r[0]), [...Array(9)].map((_, i) => T + i * 900 + 4));
+    assert.equal(store.s.writes, 9);
+    const visitor = await at(T + 7300, () => load(FILE).then(v => run(v, env, '/', both({ wl: T + 7204, aprs: T + 7205 }))));
+    const j = JSON.parse(visitor.text);
+    assert.equal(j.h.length, 9); assert.equal(j.src, 'weatherlink'); assert.equal(j.s, 9); assert(!askedAprs());
+  });
+  await check('a visitor sees readings the timer saved in another copy of the Worker', async () => {
+    const a = await load(FILE), b = await load(FILE), env = { ...ENV, DAVIS_KV: kv() };
+    await at(T + 60, () => run(a, env, '/', both({ wl: T + 4 })));
+    for (const m of [15, 30]) await at(T + m * 60 + 60, () => run(b, env, CRON, both({ wl: T + m * 60 + 4 })));
+    assert.equal(JSON.parse((await at(T + 1900, () => run(a, env, '/', both({ wl: T + 1804 })))).text).h.length, 3);
+  });
+  await check('aprs.fi steps in when WeatherLink fails or stops, and hands back without doubling a reading', async () => {
+    for (const wl of [0, T - 3600]) {
+      const w = await load(FILE), env = { ...ENV, APRS_KEY: 'a', DAVIS_KV: kv() };
+      const j = JSON.parse((await at(T + 60, () => run(w, env, '/', both({ wl, aprs: T + 5 })))).text);
+      assert.deepEqual([j.ok, j.src, j.t, j.s, j.g], [true, 'aprs', T + 5, 20, 33]);
+      await at(T + 100, () => run(w, env, '/', both({ wl, aprs: T + 5 }))); assert(!askedAprs(), 'aprs.fi asked again within 5 minutes');
+      const k = JSON.parse((await at(T + 400, () => run(w, env, '/', both({ wl: T + 4, aprs: T + 5 })))).text);
+      assert.deepEqual([k.src, k.h.length], ['weatherlink', 1]);
+    }
+  });
+  await check('both feeds down: an old WeatherLink reading keeps its own time; with none, says no', async () => {
+    const env = { ...ENV, DAVIS_KV: kv() };
+    assert.equal(JSON.parse((await at(T + 60, async () => run(await load(FILE), env, '/', both({ wl: T - 7200 })))).text).t, T - 7200);
+    assert.equal(JSON.parse((await at(T + 60, async () => run(await load(FILE), env, '/', both({})))).text).ok, false);
+  });
+
   if (process.argv[2]) {
     const env = { APRS_KEY: 'a', GH_TOKEN: 'b', SHOOT_GH_TOKEN: 'c', SHOOT_NTFY_TOPIC: 'd', SHOOT_TEST_KEY: 'e' };
     const others = mode => (u, o) => {
-      if (u.host === 'api.aprs.fi') return json({ result: 'ok', entries: [{ time: '1798038013', wind_direction: '223', wind_speed: '10.7', wind_gust: '16.5', temp: '12.7' }] });
       if (u.host === 'ntfy.sh') return new Response('', { status: 200 });
       if (o.method === 'POST') return new Response(null, { status: 204 });
       if (mode === 'token') return json({}, 401);
       if (u.pathname.endsWith('/runs')) return json({ workflow_runs: mode === 'none' ? [] : [{ status: 'completed', conclusion: mode === 'ok' ? 'success' : 'failure' }] });
       return json([{ commit: { committer: { date: '2027-07-01T23:00:00Z' } } }]);
     };
-    const SHOOT = '0,10,25 6,7,11,12,17,18 * * *', at = (cron, t) => ({ cron, scheduledTime: Date.parse(t) });
-    const cases = ['/', '/shoot-test', '/shoot-test?key=e', at('7 3 * * *', '2027-01-05T03:07Z'), at('20 */3 * * *', '2027-01-05T03:20Z')];
-    for (const d of ['2027-01-05', '2027-07-01']) for (const h of ['06', '07', '11', '12', '17', '18']) for (const m of ['00', '10', '25']) cases.push(at(SHOOT, `${d}T${h}:${m}Z`));
+    const SHOOT = '0,10,25 6,7,11,12,17,18 * * *', slot = (cron, t) => ({ cron, scheduledTime: Date.parse(t) });
+    const cases = ['/shoot-test', '/shoot-test?key=e', slot('7 3 * * *', '2027-01-05T03:07Z'), slot('20 */3 * * *', '2027-01-05T03:20Z')];
+    for (const d of ['2027-01-05', '2027-07-01']) for (const h of ['06', '07', '11', '12', '17', '18']) for (const m of ['00', '10', '25']) cases.push(slot(SHOOT, `${d}T${h}:${m}Z`));
     let compared = 0, alerts = 0;
     for (const c of cases) for (const mode of ['ok', 'failed', 'none', 'token']) {
       const seen = [];
