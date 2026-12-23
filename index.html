@@ -108,9 +108,9 @@ const DATA_LIV=ukTides(TIDES.liverpool);
 // Admiralty EasyTide predictions for Conwy (station 0471A), same format as DATA; used only by Les' Conwy tides (heights)
 const DATA_CONWY=ukTides(TIDES.conwy);
 // Open-Meteo wind (knots, 10 m) for Llandudno, or MET Norway if Open-Meteo failed (see WIND_MET), plus up to 24 past hours: t = UK local hour, s = speed, g = gust (estimated as 1.6 x speed when from MET Norway), d = direction from (degrees), c = air temperature (C); from data/wind.json
-const WIND=WINDDATA.wind||{t:[],s:[],g:[],d:[],c:[]};
-const WIND_MET=WINDDATA.source!=="Open-Meteo"; // true when the last download used the MET Norway back-up
-const WIND_UPDATED=WINDDATA.updated||null; // when the wind data above was last downloaded (UTC ISO time); set by the 3-hourly refresh
+let WIND=WINDDATA.wind||{t:[],s:[],g:[],d:[],c:[]};
+let WIND_MET=WINDDATA.source!=="Open-Meteo"; // true when the last download used the MET Norway back-up
+let WIND_UPDATED=WINDDATA.updated||null; // when the wind data above was last downloaded (UTC ISO time); set by the 3-hourly refresh
 // ---- tides
 let ex=tideList(DATA,-1,2);
 const hAt=t=>{for(let i=0;i<ex.length-1;i++){const a=ex[i],b=ex[i+1];if(t>=a.t&&t<=b.t){const f=(t-a.t)/(b.t-a.t);return a.y+(b.y-a.y)*(1-Math.cos(Math.PI*f))/2}}return null};
@@ -422,7 +422,15 @@ function tick(){
 setInterval(tick,60000);
 // fetch new Davis readings every 5 minutes while the page is open
 setInterval(()=>fetch('data/davis.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.readings){DAVISDATA=d;davisMerge(d.readings.filter(r=>r&&r[2]!=null).map(r=>({t:Date.parse(r[0]),d:r[1],s:r[2],g:r[3]!=null?r[3]:r[2]})));render()}}).catch(()=>{}),300000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+// fetch the wind forecast every 15 minutes while the page is open, so it picks up each 3-hourly download. If a fetch fails, or
+// brings nothing newer, the forecast already shown is kept.
+let windAsked=Date.now(),davisAsked=Date.now();
+function windRefresh(){windAsked=Date.now();fetch('data/wind.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+  if(!d||!d.wind||!Array.isArray(d.wind.t)||!d.wind.t.length||!(Date.parse(d.updated)>(Date.parse(WIND_UPDATED)||0)))return;
+  WIND=d.wind;WIND_MET=d.source!=='Open-Meteo';WIND_UPDATED=d.updated;tick()}).catch(()=>{})}
+setInterval(windRefresh,900000);
+// back to the page: bring it up to date at once, but not more than once a minute if someone is flicking between tabs
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;tick();const t=Date.now();if(t-windAsked>6e4)windRefresh();if(t-davisAsked>6e4){davisAsked=t;davisRelay()}});
 {const bx=document.getElementById('discBox'),bt=document.getElementById('discBtn'),tg=o=>{bx.classList.toggle('open',o);bt.setAttribute('aria-expanded',o)};bt.onclick=()=>tg(!bx.classList.contains('open'));document.getElementById('discClose').onclick=()=>tg(false)}
 
 render();
