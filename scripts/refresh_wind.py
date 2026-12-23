@@ -1,7 +1,8 @@
 """Download the wind forecast for Llandudno and write data/wind.json.
 
-Main source: Open-Meteo (knots, real gusts, and its own past hours). If that fails,
-falls back to the MET Norway Locationforecast (m/s converted to knots; it gives no
+Main source: Open-Meteo (knots, real gusts, and its own past hours). If that fails, the
+last Open-Meteo forecast is kept (file left unchanged) until it is about 6 hours old,
+because switching source makes the figures jump. After that it falls back to the MET Norway Locationforecast (m/s converted to knots; it gives no
 gusts here, so gusts are estimated as 1.6 x mean speed, and the past hours are kept
 from the previous data/wind.json). Either way the file holds up to 24 past hours, so
 the page's leftover-sea estimate keeps working, then up to 72 forecast hours, in UK
@@ -21,6 +22,9 @@ MET_URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=53.33
 UA = "llandudno-tide-page/1.0 (+https://github.com/geoffcowen/weather)"
 L = ZoneInfo("Europe/London")
 KN = 1.943844
+# Refreshes run every 3 h, so this keeps the forecast through one failed refresh and switches
+# at the second, when it is 6 h old. Half an hour under 6 h so a slightly early run still switches.
+HOLD = timedelta(hours=5, minutes=30)
 
 
 def download(url):
@@ -109,6 +113,17 @@ def past_hours(first):
     return old
 
 
+def held_age(now):
+    """Age of the stored forecast if it is from Open-Meteo and recent enough to keep, else None."""
+    try:
+        d = json.loads(OUT.read_text())
+        age = now - datetime.fromisoformat(d["updated"].replace("Z", "+00:00"))
+        return age if d["source"] == "Open-Meteo" and age < HOLD else None
+    except Exception as ex:
+        print("stored forecast not usable:", repr(ex), file=sys.stderr)
+        return None
+
+
 def main():
     now = datetime.now(timezone.utc)
     hour = now.replace(minute=0, second=0, microsecond=0)
@@ -118,6 +133,9 @@ def main():
             break
         except Exception as ex:
             print(f"{source} failed: {ex!r}", file=sys.stderr)
+        if source == "Open-Meteo" and (age := held_age(now)) is not None:
+            print(f"source kept: last Open-Meteo forecast is {age.total_seconds() / 3600:.1f} h old, file unchanged")
+            return
     else:
         print("REFRESH FAILED: no source available", file=sys.stderr)
         sys.exit(1)
