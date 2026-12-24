@@ -1,4 +1,4 @@
-# Llandudno tide times
+# BH Weather
 
 Tides, wind (knots and mph), estimated sea state and moon for Llandudno, served by GitHub Pages.
 
