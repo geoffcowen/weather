@@ -1,7 +1,8 @@
 """Download Admiralty EasyTide predictions and write data/tides.json.
 
-Stations: Llandudno (0471), Liverpool Gladstone Dock (0451, reference times for
-Les' Conwy tides) and Conwy (0471A, heights for Les' Conwy tides).
+Stations: Liverpool Gladstone Dock (0451, reference times for Les' Conwy tides) and
+Conwy (0471A, heights for Les' Conwy tides). Llandudno is not downloaded: the page
+calculates its own (scripts/our-tides).
 Times are stored exactly as EasyTide gives them: GMT all year, never British Summer
 Time. The page converts them to UK local time.
 If a station fails, its previous data is kept. Exits 1 only if all fail.
@@ -13,7 +14,7 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "data" / "tides.json"
 URL = "https://easytide.admiralty.co.uk/Home/GetPredictionData?stationId={}"
 UA = "llandudno-tide-page/1.0 (+https://github.com/geoffcowen/weather)"
-STATIONS = {"llandudno": "0471", "liverpool": "0451", "conwy": "0471A"}
+STATIONS = {"liverpool": "0451", "conwy": "0471A"}
 
 
 def fetch(sid):
@@ -42,7 +43,7 @@ def main():
         old = json.loads(OUT.read_text())
     except Exception:
         old = {}
-    new = dict(old)
+    new = {k: old[k] for k in STATIONS if k in old}
     ok, failed = [], []
     for name, sid in STATIONS.items():
         try:

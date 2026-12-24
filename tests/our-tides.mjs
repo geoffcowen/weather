@@ -1,10 +1,12 @@
-// Compares our own calculated Llandudno tides with the Admiralty EasyTide ones held in data/tides.json at the moment.
-// Run by hand: node tests/our-tides.mjs [more tides.json files]   Fails if any tide is more than 15 min or 0.15 m out.
+// Compares our own calculated Llandudno tides with the Admiralty ones in the files you give it, which are not kept in this repository.
+// Run by hand: node tests/our-tides.mjs <file.json> [more files]   Each file: {"updated": ..., "llandudno": {date: [[time GMT, height], ...]}}
+//   Fails if any tide is more than 15 min or 0.15 m out.
 import { readFileSync } from 'node:fs';
 const read = f => JSON.parse(readFileSync(f, 'utf8')), root = new URL('../', import.meta.url);
 const list = days => Object.keys(days).sort().flatMap(d => days[d].map(([t, h]) => ({ t: Date.parse(`${d}T${t}Z`), h })));
 const mark = E => E.map((e, i) => ({ ...e, hw: e.h > (E[i + 1] || E[i - 1]).h }));
-const files = process.argv.length > 2 ? process.argv.slice(2) : [new URL('data/tides.json', root)];
+const files = process.argv.slice(2);
+if (!files.length) { console.error('Give at least one file of Admiralty tides to compare with.'); process.exit(2); }
 const adm = mark(list(Object.assign({}, ...files.map(read).sort((a, b) => a.updated < b.updated ? -1 : 1).map(f => f.llandudno))));
 const years = [...new Set(adm.map(e => new Date(e.t).getUTCFullYear()))];
 const ours = mark(years.flatMap(y => list(read(new URL(`data/our-tides/${y}.json`, root)).llandudno)));
